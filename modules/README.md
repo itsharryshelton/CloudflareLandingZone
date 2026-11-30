@@ -19,7 +19,10 @@ repository with its own version tags - see
 This file covers what every module has in common. There is deliberately no
 README per module: each module documents itself in its variable descriptions
 and the header comments of its `locals.tf` and `main.tf`, where the text cannot
-drift away from the code.
+drift away from the code. A published module repository does get a README, but
+it is generated at release time from that module's row in
+[the table below](#the-modules) and its `examples/basic` - see
+[Publishing and versioning](#publishing-and-versioning).
 
 ## Where a module sits
 
@@ -66,6 +69,7 @@ cloudflare/cloudflare provider            configured by the layer, never by the 
 | `queue` | `workers` | One queue, and its consumer where the consuming Worker lives elsewhere |
 | `queue_consumer` | `workers` | The consumer of one queue, when the same layer deploys the Worker |
 | `r2_bucket` | `r2` | One R2 bucket with its CORS, lifecycle, lock, `r2.dev` and custom domain settings |
+| `redirect_rules` | `rules` | One zone's `http_request_dynamic_redirect` entry-point ruleset (Single Redirects) |
 | `transform_rules` | `rules` | One zone's `http_request_late_transform` entry-point ruleset |
 | `tunnel` | `tunnels` | Tunnels, their remote configuration, CNAMEs, virtual networks and routes |
 | `turnstile` | `turnstile` | Turnstile widgets |
@@ -259,8 +263,16 @@ publishes every directory under `modules/` as its own repository, named
 under `ExcludeModules`. This README is a file, not a module, so it is not
 published anywhere.
 
-Each published repository is a strict mirror, and gets a CI scaffold from the
-Release Manager's `templates/module`:
+Each published repository is a strict mirror of its directory here, plus:
+
+- this repository's `LICENSE` and `NOTICE`, which Apache 2.0 requires to travel
+  with every copy;
+- a generated `README.md`: the summary from the module's row in
+  [the table above](#the-modules), the module block of `examples/basic/main.tf`
+  as a usage example, and the requirements from `versions.tf`. The row also
+  becomes the repository's description. A module with no row is published
+  without a summary;
+- a CI scaffold from the Release Manager's `templates/module`:
 
 | Job | What it does |
 |---|---|
@@ -281,6 +293,17 @@ that reason:
 | A new input or a new module, still backwards compatible | `feat: ... #minor` | `vX.Y+1.0` |
 | An input made invalid, an output removed, or a resource address changed | `feat!: ... #major` | `vX+1.0.0` |
 
+A release lands in a module repository as a single sync commit, so the commits
+here never reach it. The Release Manager carries their keywords across: each
+release commit records the upstream commit it was cut from, and the next release
+puts the highest keyword among the commits that touched `modules/<name>` since
+on its own subject line. Only a commit that touches the module counts, so put
+the keyword on the commit that makes the change, not on a later one.
+
+Published with public visibility, the repositories meet the Terraform Registry's
+requirements as they stand: `terraform-cloudflare-lz-zone-base` is published as
+`<owner>/lz-zone-base/cloudflare`. The Release Manager README covers the steps.
+
 ## Adding a module
 
 1. Copy `_TEMPLATE/` to `modules/<name>/`, using a snake_case name - it becomes
@@ -291,7 +314,8 @@ that reason:
 3. Call it from a layer, with `for_each` over the layer's map and real IDs, and
    add sample values to an account tree.
 4. Plan the example offline, and prove each new guardrail fails when it should.
-5. Add a row to [the table above](#the-modules).
+5. Add a row to [the table above](#the-modules). Its "Manages" text becomes the
+   published repository's description and the opening line of its README.
 
 [CONTRIBUTING.md](../CONTRIBUTING.md) covers the rest of the change: the layer
 side, the pipeline, and what a pull request needs to say.
