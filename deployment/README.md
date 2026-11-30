@@ -246,7 +246,7 @@ Keys are scoped locally to each account tree: `primary` in `account_a` is comple
 - `zerotrust`: an unintended team-name change; an Access policy using a restricted decision (`bypass`); an `include` rule admitting an email outside `allowed_email_domains`; an OAuth identity provider without its secret, or a secret with no provider.
 - `device_posture`: a firewall check that passes a disabled firewall, a binary check with no signing thumbprint, a posture result that expires in less than twice its polling period, or a service provider integration missing a setting or its credential.
 - `devices`: a split tunnel exclusion broader than a /8 of routable space, an include-mode split tunnel with nothing in it, an entry that is neither or both of an address and a host, a client mode outside `allowed_device_service_modes`, a custom profile that matches every device, two custom profiles sharing a precedence, or device settings with a switch left unstated.
-- `gateway`: a category or application name that does not resolve; a custom policy in the reserved precedence band; two policies sharing a precedence; an HTTP rule while TLS decryption is off or unmanaged; a list, DLP profile or DNS location key that is not defined; a list whose type does not suit its selector; a DLP pattern that matches the empty string; a DNS location endpoint open to any source.
+- `gateway`: a category, application or application type name that does not resolve; a custom policy in the reserved precedence band; two policies sharing a precedence; an HTTP rule while TLS decryption is off or unmanaged; a list, DLP profile or DNS location key that is not defined; a list whose type does not suit its selector; a DLP pattern that matches the empty string; a DNS location endpoint open to any source.
 - `waf` and `rules`: two policies for the same zone; an unknown baseline name or a baseline missing its input; managed rulesets or bot traffic below the zone tier they need; a cache rule that could cache a personalised response.
 - `load_balancing`, `pages`, `r2`, `tunnels`, `workers`: a hostname outside the zone its `zone_key` names.
 - `r2`: public `.r2.dev` access, wildcard CORS, or a bucket-wide deleting lifecycle rule.
@@ -1083,18 +1083,20 @@ Enabling TLS decryption without an active root CA certificate causes Cloudflare 
 Activation is asynchronous. Wait for the `inspection_certificate_binding_status` output to read `available`, distribute `inspection_certificate_pem` to all managed endpoints (via Microsoft Intune, Group Policy, or MDM) to prevent untrusted certificate warnings across user devices, and only then enable `tls_decrypt.enabled`, in a later change. Nothing renews the root: watch `inspection_certificate_expires_on`. Changing `validity_period_days` replaces it, creating the new root before destroying the old.
 
 ### Baseline Policies
-The platform baseline is a catalogue of six policies in `layers/gateway/locals.gateway.tf`, each opt-in by name through `gateway_baseline_policies` (empty by default). Selecting one whose input variable is empty fails the plan.
+The platform baseline is a catalogue of eight policies in `layers/gateway/locals.gateway.tf`, each opt-in by name through `gateway_baseline_policies` (empty by default). Selecting one whose input variable is empty fails the plan.
 
 | Name | Pipeline | Action | Precedence | Reads |
 |---|---|---|---|---|
 | `block_security_threats` | `dns` | `block` | 10 | `gateway_security_categories` |
+| `bypass_trusted_application_types` | `http` | `off` | 15 | `gateway_bypass_application_types` |
 | `bypass_trusted_applications` | `http` | `off` | 20 | `gateway_bypass_applications` |
 | `block_security_threats_http` | `http` | `block` | 30 | `gateway_security_categories` |
 | `block_disallowed_content` | `dns` | `block` | 40 | `gateway_blocked_content_categories` |
+| `block_disallowed_content_http` | `http` | `block` | 45 | `gateway_blocked_content_categories` |
 | `block_dlp_matches` | `http` | `block` | 50 | `gateway_dlp_profile_keys`, `gateway_dlp_profile_ids` |
 | `quarantine_risky_downloads` | `http` | `quarantine` | 60 | `gateway_quarantine_file_types` |
 
-Category and application names match case-insensitively, and one that does not resolve fails the plan. The API does not tell content categories from security categories, so a name put in the wrong variable resolves but never matches.
+Category, application and application type names match case-insensitively, and one that does not resolve fails the plan. Applications (`app.ids`) and application types (`app.type.ids`) come from one Cloudflare catalogue but are resolved separately, so a type name such as `"Do Not Inspect"` goes in `gateway_bypass_application_types` or a policy's `match.application_types`, never in `applications`. Application types are HTTP-only. The API does not tell content categories from security categories, so a name put in the wrong variable resolves but never matches.
 
 ### Microsoft 365 Decryption Bypass
 Certain enterprise applications (such as Microsoft 365 desktop clients) use certificate pinning and fail under TLS decryption. The platform baseline provides a preconfigured bypass rule:

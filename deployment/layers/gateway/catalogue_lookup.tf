@@ -15,9 +15,10 @@ data "cloudflare_zero_trust_gateway_categories_list" "this" {
 }
 
 # The endpoint returns applications and the app types they belong to in one list.
-# `id` is what `app.ids` matches on, which is the field this layer uses:
-# selecting "Microsoft 365" covers every hostname Cloudflare knows the product
-# uses, which is the difference between one bypass rule and forty.
+# An application's `id` is what `app.ids` matches on: selecting "Microsoft 365"
+# covers every hostname Cloudflare knows the product uses, which is the
+# difference between one bypass rule and forty. A type's `id` is what
+# `app.type.ids` matches on; locals.tf splits the two.
 #
 # max_items is set because the data source defaults it to 1000 and Cloudflare
 # publishes several thousand applications. The default silently truncates, and a

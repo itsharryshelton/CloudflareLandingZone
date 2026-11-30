@@ -78,6 +78,10 @@ variable "gateway_policies" {
                               Resolved against the account's application catalogue at
                               plan time. One application covers every hostname
                               Cloudflare knows it uses
+      application_types     - Cloudflare application TYPE names, for example
+                              "Do Not Inspect" or "Encrypted DNS". A type covers every
+                              application Cloudflare files under it, including ones
+                              added later. http only
       content_categories    - Cloudflare content category NAMES
       security_categories   - Cloudflare security category NAMES, for example
                               "Command and Control & Botnet" and "Malware"
@@ -182,6 +186,7 @@ variable "gateway_policies" {
       sni_domains          = optional(list(string), [])
       sni_hosts            = optional(list(string), [])
       applications         = optional(list(string), [])
+      application_types    = optional(list(string), [])
       content_categories   = optional(list(string), [])
       security_categories  = optional(list(string), [])
       destination_ip_cidrs = optional(list(string), [])
@@ -305,9 +310,17 @@ variable "gateway_baseline_policies" {
       block_disallowed_content     dns  block       Content categories the account does
                                                     not permit. Needs
                                                     gateway_blocked_content_categories.
+      block_disallowed_content_http
+                                   http block       The same categories again at L7.
+                                                    Needs
+                                                    gateway_blocked_content_categories.
       bypass_trusted_applications  http off         Do Not Inspect for named
                                                     applications. Needs
                                                     gateway_bypass_applications.
+      bypass_trusted_application_types
+                                   http off         Do Not Inspect for whole application
+                                                    types. Needs
+                                                    gateway_bypass_application_types.
       block_dlp_matches            http block       Requests whose body matches a DLP
                                                     profile. Needs
                                                     gateway_dlp_profile_keys or
@@ -316,10 +329,10 @@ variable "gateway_baseline_policies" {
                                                     sandbox. Needs
                                                     gateway_quarantine_file_types.
 
-    block_security_threats_http exists because DNS filtering is not a control a
-    determined client has to cooperate with: a browser resolving over
-    DNS-over-HTTPS to a resolver that is not Gateway never asks the DNS policy.
-    The HTTP policy sees the connection regardless.
+    block_security_threats_http and block_disallowed_content_http exist because
+    DNS filtering is not a control a determined client has to cooperate with:
+    a browser resolving over DNS-over-HTTPS to a resolver that is not Gateway
+    never asks the DNS policy. The HTTP policy sees the connection regardless.
 
     Selecting a baseline whose parameter list is empty fails the plan. That is
     not tidiness: an empty set renders as `in {}`, which Cloudflare rejects as a
@@ -335,11 +348,12 @@ variable "gateway_baseline_policies" {
     condition = alltrue([
       for name in var.gateway_baseline_policies : contains([
         "block_security_threats", "block_security_threats_http",
-        "block_disallowed_content", "bypass_trusted_applications",
+        "block_disallowed_content", "block_disallowed_content_http",
+        "bypass_trusted_applications", "bypass_trusted_application_types",
         "block_dlp_matches", "quarantine_risky_downloads",
       ], name)
     ])
-    error_message = "gateway_baseline_policies must name entries from the catalogue in layers/gateway/locals.gateway.tf: block_security_threats, block_security_threats_http, block_disallowed_content, bypass_trusted_applications, block_dlp_matches, quarantine_risky_downloads."
+    error_message = "gateway_baseline_policies must name entries from the catalogue in layers/gateway/locals.gateway.tf: block_security_threats, block_security_threats_http, block_disallowed_content, block_disallowed_content_http, bypass_trusted_applications, bypass_trusted_application_types, block_dlp_matches, quarantine_risky_downloads."
   }
 
   validation {
@@ -398,6 +412,27 @@ variable "gateway_bypass_applications" {
     naming the application to naming its hostnames: Cloudflare maintains the
     hostname list, and a hostname added by Microsoft next month is covered without
     a pull request.
+  EOT
+}
+
+variable "gateway_bypass_application_types" {
+  type        = list(string)
+  default     = []
+  description = <<-EOT
+    Cloudflare application TYPE names the baseline type bypass rule exempts from
+    TLS inspection, for example ["Do Not Inspect"]. Resolved against the
+    account's application catalogue at plan time; an unknown name fails the plan
+    listing the types Cloudflare offers.
+
+    Cloudflare's "Do Not Inspect" type is the one this exists for. It collects
+    the hostnames Cloudflare knows break under decryption - pinned clients,
+    device management and update channels among them - and gains members without
+    a pull request here. That is also the cost: it is Cloudflare, not this
+    account, deciding what goes uninspected, so read the type's membership in the
+    dashboard before selecting it.
+
+    Everything gateway_bypass_applications says about the price of a bypass
+    applies here, at the scale of a whole type.
   EOT
 }
 

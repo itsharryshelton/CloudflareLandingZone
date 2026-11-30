@@ -26,6 +26,7 @@ locals {
       security_categories = var.gateway_security_categories
       content_categories  = []
       applications        = []
+      application_types   = []
       dlp_profile_ids     = []
       download_file_types = []
 
@@ -48,6 +49,7 @@ locals {
       security_categories = var.gateway_security_categories
       content_categories  = []
       applications        = []
+      application_types   = []
       dlp_profile_ids     = []
       download_file_types = []
 
@@ -66,11 +68,57 @@ locals {
       security_categories = []
       content_categories  = var.gateway_blocked_content_categories
       applications        = []
+      application_types   = []
       dlp_profile_ids     = []
       download_file_types = []
 
       block_reason          = "This site is in a category the organisation does not permit."
       block_page_enabled    = true
+      quarantine_file_types = null
+    }
+
+    # The content block again at L7, for the same reason the threat block is
+    # repeated: a client resolving over somebody else's DNS-over-HTTPS never
+    # sends the DNS policy a query to refuse.
+    block_disallowed_content_http = {
+      name        = "Baseline - block disallowed content categories (HTTP)"
+      type        = "http"
+      action      = "block"
+      precedence  = 45
+      description = "Baseline - block the content categories this account does not permit, at HTTP"
+
+      security_categories = []
+      content_categories  = var.gateway_blocked_content_categories
+      applications        = []
+      application_types   = []
+      dlp_profile_ids     = []
+      download_file_types = []
+
+      block_reason          = "This site is in a category the organisation does not permit."
+      block_page_enabled    = null
+      quarantine_file_types = null
+    }
+
+    # Do Not Inspect by application TYPE. Cloudflare's own "Do Not Inspect" type
+    # gathers the hostnames it knows break under decryption (pinned clients,
+    # device management, OS update channels), and new members arrive without a
+    # pull request - which a list of named applications cannot offer.
+    bypass_trusted_application_types = {
+      name        = "Baseline - do not inspect trusted application types"
+      type        = "http"
+      action      = "off"
+      precedence  = 15
+      description = "Baseline - bypass TLS inspection for application types that cannot tolerate it"
+
+      security_categories = []
+      content_categories  = []
+      applications        = []
+      application_types   = var.gateway_bypass_application_types
+      dlp_profile_ids     = []
+      download_file_types = []
+
+      block_reason          = null
+      block_page_enabled    = null
       quarantine_file_types = null
     }
 
@@ -85,6 +133,7 @@ locals {
       security_categories = []
       content_categories  = []
       applications        = var.gateway_bypass_applications
+      application_types   = []
       dlp_profile_ids     = []
       download_file_types = []
 
@@ -103,6 +152,7 @@ locals {
       security_categories = []
       content_categories  = []
       applications        = []
+      application_types   = []
       dlp_profile_ids = concat(
         var.gateway_dlp_profile_ids,
         [for key in var.gateway_dlp_profile_keys : local.dlp_profile_ids_by_key[key] if contains(keys(var.gateway_dlp_profiles), key)],
@@ -124,6 +174,7 @@ locals {
       security_categories = []
       content_categories  = []
       applications        = []
+      application_types   = []
       dlp_profile_ids     = []
       download_file_types = var.gateway_quarantine_file_types
 
@@ -146,6 +197,14 @@ locals {
     block_disallowed_content = {
       satisfied = length(var.gateway_blocked_content_categories) > 0
       reason    = "gateway_blocked_content_categories is empty. Which content categories an account blocks is an acceptable-use decision, so there is no default that could be assumed here."
+    }
+    block_disallowed_content_http = {
+      satisfied = length(var.gateway_blocked_content_categories) > 0
+      reason    = "gateway_blocked_content_categories is empty. Which content categories an account blocks is an acceptable-use decision, so there is no default that could be assumed here."
+    }
+    bypass_trusted_application_types = {
+      satisfied = length(var.gateway_bypass_application_types) > 0
+      reason    = "gateway_bypass_application_types is empty, so this rule would exempt nothing from inspection while appearing in the dashboard as a bypass."
     }
     bypass_trusted_applications = {
       satisfied = length(var.gateway_bypass_applications) > 0

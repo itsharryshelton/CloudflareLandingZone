@@ -59,6 +59,12 @@ gateway_security_categories = [
 # The account-level pair at HTTP 100/110 does it instead.
 gateway_bypass_applications = []
 
+# Whole application types can be bypassed too (baseline
+# bypass_trusted_application_types). Cloudflare's "Do Not Inspect" type is the
+# usual candidate, but it holds well over a hundred applications - consumer
+# storage and AI chat among them - so read its membership before selecting it.
+# gateway_bypass_application_types = ["Do Not Inspect"]
+
 # The baseline DLP rule blocks on the profiles named here by key, from
 # gateway_dlp_profiles below. Cloudflare's predefined profiles (Financial
 # Information, Credentials and Secrets, ...) are not created by this layer; to

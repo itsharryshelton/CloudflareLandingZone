@@ -40,22 +40,45 @@ locals {
     [for subcategory in local.category_subcategories : trimspace(subcategory.name)],
   )))
 
-  # Applications and app types come back in one list. `id` is the value
-  # `app.ids` matches on.
+  # Applications and app types come back in one list, and are split here
+  # because they are matched by different fields: an application by `app.ids`,
+  # a type by `app.type.ids`. Left in one map, a type's ID would be sent to
+  # `app.ids`, where it names some unrelated application. An application
+  # carries the ID of its type; a type carries none.
   #
-  # That one list makes names non-unique - an app type and an application beneath
-  # it can share a name, and a rebrand can leave both the old and new entry - so
-  # the names are grouped and the lowest id taken. Lowest rather than first
-  # because the API does not promise an order, and an id that moved between plans
-  # would show as drift on a rule nobody touched.
+  # Names are still non-unique within each half - a rebrand can leave both the
+  # old and new entry - so they are grouped and the lowest id taken. Lowest
+  # rather than first because the API does not promise an order, and an id that
+  # moved between plans would show as drift on a rule nobody touched.
+  application_catalogue = [
+    for entry in data.cloudflare_zero_trust_gateway_app_types_list.this.result : entry
+    if coalesce(try(entry.application_type_id, null), 0) != 0
+  ]
+
+  application_type_catalogue = [
+    for entry in data.cloudflare_zero_trust_gateway_app_types_list.this.result : entry
+    if coalesce(try(entry.application_type_id, null), 0) == 0
+  ]
+
   application_ids_by_name = {
     for name, ids in {
-      for application in data.cloudflare_zero_trust_gateway_app_types_list.this.result :
+      for application in local.application_catalogue :
       lower(trimspace(application.name)) => application.id...
     } : name => min(ids...)
   }
 
+  application_type_ids_by_name = {
+    for name, ids in {
+      for application_type in local.application_type_catalogue :
+      lower(trimspace(application_type.name)) => application_type.id...
+    } : name => min(ids...)
+  }
+
   application_name_count = length(local.application_ids_by_name)
+
+  application_type_names = sort(distinct([
+    for application_type in local.application_type_catalogue : trimspace(application_type.name)
+  ]))
 
   # Lists, DLP profiles and DNS locations managed by this layer, by key.
   #
@@ -118,6 +141,11 @@ locals {
         application_ids = [
           for name in local.gateway_baseline_catalogue[key].applications : local.application_ids_by_name[lower(trimspace(name))]
           if contains(keys(local.application_ids_by_name), lower(trimspace(name)))
+        ]
+
+        application_type_ids = [
+          for name in local.gateway_baseline_catalogue[key].application_types : local.application_type_ids_by_name[lower(trimspace(name))]
+          if contains(keys(local.application_type_ids_by_name), lower(trimspace(name)))
         ]
 
         content_category_ids = [
@@ -216,6 +244,11 @@ locals {
         application_ids = [
           for name in policy.match.applications : local.application_ids_by_name[lower(trimspace(name))]
           if contains(keys(local.application_ids_by_name), lower(trimspace(name)))
+        ]
+
+        application_type_ids = [
+          for name in policy.match.application_types : local.application_type_ids_by_name[lower(trimspace(name))]
+          if contains(keys(local.application_type_ids_by_name), lower(trimspace(name)))
         ]
 
         content_category_ids = [
@@ -352,6 +385,23 @@ locals {
   ])
 
   unknown_application_names = sort(distinct(local.application_name_references))
+
+  # Application types are a short catalogue (a few dozen), so an unknown one is
+  # reported with the full list rather than with suggestions.
+  unknown_application_type_names = sort(distinct(flatten([
+    [
+      for key in local.selected_baseline_keys : [
+        for name in local.gateway_baseline_catalogue[key].application_types : "gateway_bypass_application_types -> \"${name}\""
+        if !contains(keys(local.application_type_ids_by_name), lower(trimspace(name)))
+      ]
+    ],
+    [
+      for key, policy in var.gateway_policies : [
+        for name in policy.match.application_types : "gateway_policies.${key}.match.application_types -> \"${name}\""
+        if !contains(keys(local.application_type_ids_by_name), lower(trimspace(name)))
+      ]
+    ],
+  ])))
 
   # The same unresolved names, unformatted, so they can be matched against the
   # catalogue below.
