@@ -1,7 +1,8 @@
 # Account-scoped Cloudflare Lists, one module instance per list.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//account_list?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-account-list/cloudflare"
+#   version = "1.0.0"
 module "account_list" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//account_list"
 

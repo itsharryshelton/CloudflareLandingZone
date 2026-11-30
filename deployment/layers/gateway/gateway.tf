@@ -4,9 +4,10 @@
 # involved - so there is no for_each here: the account is the run, and its ID
 # comes from accounts/<account>/account.tfvars.
 #
-# Downstream deployments pin an immutable tag instead of the local path - review
+# Downstream deployments pin a Terraform Registry release instead of the local path - review
 # root readme.md for more info:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//gateway?ref=v1.0.0"
+#   source  = "CloudflareLandingZone/lz-gateway/cloudflare"
+#   version = "1.0.0"
 module "gateway" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//gateway"
 

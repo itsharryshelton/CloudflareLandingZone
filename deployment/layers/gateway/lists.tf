@@ -6,8 +6,9 @@
 # under one approval. A separate layer would mean copying UUIDs between account
 # trees by hand.
 #
-# Downstream deployments pin an immutable tag instead of the placeholder:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//zerotrust_list?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the placeholder:
+#   source  = "CloudflareLandingZone/lz-zerotrust-list/cloudflare"
+#   version = "1.0.0"
 module "zerotrust_list" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//zerotrust_list"
 

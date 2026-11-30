@@ -9,8 +9,9 @@
 #
 # One module instance per account. Its ID comes from accounts/<account>/account.tfvars.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/tunnel?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-tunnel/cloudflare"
+#   version = "1.0.0"
 module "tunnel" {
   source = "../../../modules/tunnel"
 

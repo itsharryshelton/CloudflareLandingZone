@@ -11,8 +11,9 @@
 # in Secrets Store. See outputs.tf for the endpoints to hand over, and
 # imports.tf before a first apply against an account already using AI Gateway.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/ai_gateway?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-ai-gateway/cloudflare"
+#   version = "1.0.0"
 module "ai_gateway" {
   source = "../../../modules/ai_gateway"
 

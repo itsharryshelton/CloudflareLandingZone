@@ -1,7 +1,8 @@
 # DNS records
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//dns_records?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-dns-records/cloudflare"
+#   version = "1.0.0"
 module "dns" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//dns_records"
 

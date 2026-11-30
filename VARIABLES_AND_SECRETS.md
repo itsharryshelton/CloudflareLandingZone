@@ -53,6 +53,8 @@ The GitHub App needs **Contents: Read-only** and nothing else, installed on the
 private modules repository only (`cloudflare-platform-modules` by default - the
 `repository` input of [modules-auth](.github/actions/modules-auth/action.yml)).
 Setup steps: [Reading the private modules repository](.github/workflows/README.md#reading-the-private-modules-repository).
+Neither `MODULES_APP_*` setting is needed when every module comes from the public
+Terraform Registry and `modules-auth`'s `repository` is empty.
 
 ## 3. Environments
 

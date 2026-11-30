@@ -138,7 +138,16 @@ Do not run multiple customers inside a single repository directory. Managing mul
 
 ### 2. Externalised Versioned Modules
 
-While `modules/` sits inside this repository for development convenience in this upstream template, production environments should reference tagged, external module repositories:
+While `modules/` sits inside this repository so a module and the layer that calls it change together, production environments should reference released, versioned modules. Every module is published on the [Terraform Registry](https://registry.terraform.io/namespaces/CloudflareLandingZone), pinned to an exact version:
+
+```hcl
+module "dns" {
+  source  = "CloudflareLandingZone/lz-dns-records/cloudflare"
+  version = "1.2.0"
+}
+```
+
+Or, from a module repository you publish privately yourself:
 
 ```hcl
 module "dns" {
@@ -146,7 +155,7 @@ module "dns" {
 }
 ```
 
-This guarantees that changes on `main` do not automatically alter live infrastructure until a customer explicitly bumps their module version in their deployment layer. The Release Manager names each module repository `terraform-cloudflare-lz-<module>` in kebab-case - `modules/dns_records` becomes `terraform-cloudflare-lz-dns-records` - and does not rewrite the layers' `source` lines, so pointing each layer at its module repository is a step of setting up the deployment repository.
+This guarantees that changes on `main` do not automatically alter live infrastructure until a customer explicitly bumps their module version in their deployment layer. Pin an exact version rather than a range: Terraform's lock file records providers, not modules, so a range would take a new module release on the next `terraform init`. When the [Release Manager](https://github.com/itsharryshelton/CloudflareLandingZone-Release-Manager) seeds a deployment repository it rewrites every layer's `source` to one of these forms - the Registry with `-ModuleSourceStyle registry`, or by default the module repositories it publishes, named `terraform-cloudflare-lz-<module>` in kebab-case (`modules/dns_records` becomes `terraform-cloudflare-lz-dns-records`).
 
 ## Architectural Decisions: CFLZ vs Cloudflare Guidance
 

@@ -14,8 +14,9 @@
 #
 # One module instance per zone.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/certificates?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-certificates/cloudflare"
+#   version = "1.0.0"
 module "certificates" {
   source = "../../../modules/certificates"
 

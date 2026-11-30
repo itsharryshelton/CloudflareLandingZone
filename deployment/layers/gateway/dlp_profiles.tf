@@ -5,8 +5,9 @@
 # land together. Cloudflare's predefined profiles are not created here - they
 # exist on every account - and are still named by UUID.
 #
-# Downstream deployments pin an immutable tag instead of the placeholder:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//dlp_profile?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the placeholder:
+#   source  = "CloudflareLandingZone/lz-dlp-profile/cloudflare"
+#   version = "1.0.0"
 module "dlp_profile" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//dlp_profile"
 

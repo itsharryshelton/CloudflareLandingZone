@@ -7,8 +7,9 @@
 # name, which comes from the variable), which is what lets preflight.tf assert on
 # the whole configuration at plan time instead of deferring to apply.
 #
-# Downstream deployments pin an immutable tag instead of the local path - review root readme.md for more info:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/bulk_redirect_list?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path - review root readme.md for more info:
+#   source  = "CloudflareLandingZone/lz-bulk-redirect-list/cloudflare"
+#   version = "1.0.0"
 module "bulk_redirect_lists" {
   source = "../../../modules/bulk_redirect_list"
 

@@ -11,8 +11,9 @@
 #
 # One module instance per zone.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/authenticated_origin_pulls?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-authenticated-origin-pulls/cloudflare"
+#   version = "1.0.0"
 module "origin_pulls" {
   source = "../../../modules/authenticated_origin_pulls"
 

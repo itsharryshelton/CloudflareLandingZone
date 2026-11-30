@@ -17,8 +17,9 @@ module "schema" {
   rule_sets       = local.rule_sets_as_given
 }
 
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/zerotrust?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-zerotrust/cloudflare"
+#   version = "1.0.0"
 module "zerotrust" {
   source = "../../../modules/zerotrust"
 

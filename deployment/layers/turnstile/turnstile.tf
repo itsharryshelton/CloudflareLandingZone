@@ -11,8 +11,9 @@
 # configured in the backend, and neither is visible from here. See outputs.tf
 # for the values to hand over, and imports.tf before a first apply.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//turnstile?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-turnstile/cloudflare"
+#   version = "1.0.0"
 module "turnstile" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//turnstile"
 

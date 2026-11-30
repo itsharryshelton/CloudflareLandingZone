@@ -13,8 +13,9 @@
 # What this layer cannot check is whether anybody is listening. See
 # modules/notifications/main.tf, and the notification_webhooks output.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//notifications?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-notifications/cloudflare"
+#   version = "1.0.0"
 module "notifications" {
   source = "../../../modules/notifications"
 

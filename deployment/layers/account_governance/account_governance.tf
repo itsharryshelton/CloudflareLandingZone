@@ -4,8 +4,9 @@
 # people. There is no for_each here: the account is the run, and its ID comes
 # from accounts/<account>/account.tfvars.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/account_governance?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-account-governance/cloudflare"
+#   version = "1.0.0"
 module "account_governance" {
   source = "../../../modules/account_governance"
 

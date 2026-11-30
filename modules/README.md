@@ -102,11 +102,12 @@ Every module targets the `cloudflare/cloudflare` provider `~> 5.7`, except
 - **Configure the provider in the root.** Modules declare `required_providers`
   and nothing else. The calling root module - a layer, or an example - holds the
   `provider "cloudflare" {}` block and the credential that goes with it.
-- **Pin a tag downstream.** Upstream layers point at a module by path, or at a
-  placeholder `git::` URL; each module block carries a commented example of the
-  pinned form. A deployment repository sources each module from its published
-  repository at a `?ref=` tag, so a module change reaches an account only when
-  somebody bumps that tag.
+- **Pin a release downstream.** Upstream layers point at a module by path, or at
+  a placeholder `git::` URL; most module blocks carry a commented example of the
+  pinned form. A deployment repository sources each module from the Terraform
+  Registry at an exact `version`, or from a published module repository at a
+  `?ref=` tag, so a module change reaches an account only when
+  somebody bumps that pin.
 - **Read the variable descriptions.** They are the documentation: what an input
   does, what it accepts, and what Cloudflare does with it. They are written to
   be read from an editor's hover tooltip.

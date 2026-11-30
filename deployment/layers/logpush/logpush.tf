@@ -6,8 +6,9 @@
 #
 # One module instance per job.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/logpush_job?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-logpush-job/cloudflare"
+#   version = "1.0.0"
 module "logpush_jobs" {
   source = "../../../modules/logpush_job"
 

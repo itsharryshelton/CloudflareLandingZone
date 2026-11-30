@@ -4,8 +4,9 @@
 # preflight.tf holds the one rule no single instance can see: an account has
 # one default location.
 #
-# Downstream deployments pin an immutable tag instead of the placeholder:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//dns_location?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the placeholder:
+#   source  = "CloudflareLandingZone/lz-dns-location/cloudflare"
+#   version = "1.0.0"
 module "dns_location" {
   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//dns_location"
 

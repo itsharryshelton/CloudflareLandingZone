@@ -10,8 +10,9 @@
 #
 # One module instance per account.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//device_profiles?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-device-profiles/cloudflare"
+#   version = "1.0.0"
 module "device_profiles" {
   source = "../../../modules/device_profiles"
 

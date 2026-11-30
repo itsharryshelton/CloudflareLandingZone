@@ -6,8 +6,9 @@
 #
 # One module instance per account.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/device_posture?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-device-posture/cloudflare"
+#   version = "1.0.0"
 module "device_posture" {
   source = "../../../modules/device_posture"
 

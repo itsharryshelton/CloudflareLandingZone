@@ -19,8 +19,9 @@
 # would therefore make every Worker wait on a consumer that is waiting on a
 # Worker - a cycle, reported at validate.
 #
-# Downstream deployments pin an immutable tag instead of the local path - review root readme.md for more info:
-#   source = "git::https://github.com/yourorg/CloudflareLandingZone//modules/workers_kv_namespace?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path - review root readme.md for more info:
+#   source  = "CloudflareLandingZone/lz-workers-kv-namespace/cloudflare"
+#   version = "1.0.0"
 module "kv_namespaces" {
   source = "../../../modules/workers_kv_namespace"
 

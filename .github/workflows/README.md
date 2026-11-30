@@ -291,7 +291,11 @@ it alone.
 
 ### Reading the private modules repository
 
-A layer that sources its modules from a private repository needs this. Upstream,
+A layer that sources its modules from a private repository needs this. A
+deployment whose layers source every module from the public Terraform Registry
+does not: set `modules-auth`'s `repository` default to `''` and the action skips
+itself, so the App, `MODULES_APP_ID` and `MODULES_APP_PRIVATE_KEY` are not
+needed. The Release Manager does that with `-ModuleSourceStyle registry`. Upstream,
 `dns`, `gateway`, `lists`, `rules`, `turnstile` and `waf` name
 `<org>/cloudflare-platform-modules`; the other layers use `../../../modules/`,
 which only this template repository has.

@@ -14,6 +14,11 @@
 #
 # Used by every job that runs `terraform init` - _terraform-run.yml and the
 # `validate` and `offline-plan` jobs in ci.yml.
+#
+# An empty `repository` means every module comes from the public Terraform
+# Registry, which needs no credential: every step is skipped, so neither the
+# App nor its two settings have to exist. The Release Manager sets it that way
+# for a deployment released with `-ModuleSourceStyle registry`.
 # =============================================================================
 name: Authenticate to the private modules repository
 description: Mint a short-lived App token for cloudflare-platform-modules and teach git to use it.
@@ -26,13 +31,18 @@ inputs:
     description: 'The App private key. Repository secret MODULES_APP_PRIVATE_KEY.'
     required: true
   repository:
-    description: 'Modules repository name, without the owner.'
+    description: 'Modules repository name, without the owner. Comma-separated for several. Empty to skip: every module comes from a public registry.'
     required: false
     default: cloudflare-platform-modules
 
 runs:
   using: composite
   steps:
+    - name: Nothing to authenticate
+      if: ${{ inputs.repository == '' }}
+      shell: bash
+      run: echo "No private module repository to read; modules come from a public registry. Skipping."
+
     # actions/create-github-app-token fails a malformed key deep inside Node's
     # WebCrypto - "Invalid keyData ... asn1 encoding routines::not enough data" -
     # with no hint that the secret is the problem. The two ways it gets malformed
@@ -41,6 +51,7 @@ runs:
     #
     # Only the shape is reported, never any part of the key.
     - name: Check the App credentials look usable
+      if: ${{ inputs.repository != '' }}
       shell: bash
       env:
         APP_ID: ${{ inputs.app-id }}
@@ -75,6 +86,7 @@ runs:
         fi
 
     - name: Mint the installation token
+      if: ${{ inputs.repository != '' }}
       id: token
       uses: actions/create-github-app-token@v3
       with:
@@ -85,6 +97,7 @@ runs:
         permission-contents: read
 
     - name: Point git at the modules repository with that token
+      if: ${{ inputs.repository != '' }}
       shell: bash
       env:
         MODULES_TOKEN: ${{ steps.token.outputs.token }}

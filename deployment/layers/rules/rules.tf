@@ -4,8 +4,9 @@
 # separate entry-point ruleset with its own schema - and because a zone that
 # needs only cache rules should not carry state for the other four.
 #
-# Downstream deployments pin an immutable tag instead of the local path:
-#   source = "git::https://github.com/Your-Org/cloudflare-platform-modules//cache_rules?ref=v1.0.0"
+# Downstream deployments pin a Terraform Registry release instead of the local path:
+#   source  = "CloudflareLandingZone/lz-cache-rules/cloudflare"
+#   version = "1.0.0"
 
 # http_request_cache_settings. Last matching rule wins in this phase, so the
 # order within each policy's cache_rules list is the order of precedence,
