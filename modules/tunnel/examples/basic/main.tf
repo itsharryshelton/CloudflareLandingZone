@@ -10,7 +10,7 @@ terraform {
   required_providers {
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "~> 5.7"
+      version = "~> 5.27"
     }
   }
 }
@@ -38,6 +38,13 @@ module "tunnel" {
     },
   ]
 
+  # A Cloudflare Mesh node, routed below alongside the tunnel.
+  mesh_nodes = [
+    {
+      name = "Example branch"
+    },
+  ]
+
   virtual_networks = [
     {
       name    = "example-site"
@@ -52,6 +59,11 @@ module "tunnel" {
       tunnel_name          = "Example site"
       virtual_network_name = "example-site"
       comment              = "Example site private range."
+    },
+    {
+      network        = "198.51.100.0/24"
+      mesh_node_name = "Example branch"
+      comment        = "Example branch range, through the Mesh node."
     },
   ]
 }

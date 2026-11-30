@@ -60,6 +60,15 @@ cloudflare_tunnels = {
   }
 }
 
+# Cloudflare Mesh: the Leeds branch runs a headless Cloudflare One Client (or
+# the cloudflare/mesh container) rather than cloudflared, so branch hosts can
+# also reach WARP devices and the data centres, not only be reached.
+mesh_nodes = {
+  leeds_branch = {
+    name = "leeds-branch-01"
+  }
+}
+
 # Both data centres number their server VLAN 172.16.10.0/24. Manchester's copy
 # goes in a virtual network of its own so the two routes do not collide.
 tunnel_virtual_networks = {
@@ -88,5 +97,11 @@ tunnel_routes = {
     tunnel_key          = "manchester_dc"
     virtual_network_key = "manchester"
     comment             = "Manchester DC out-of-band management"
+  }
+
+  leeds_lan = {
+    network       = "10.70.0.0/16"
+    mesh_node_key = "leeds_branch"
+    comment       = "Leeds branch LAN, through the Mesh node"
   }
 }

@@ -1,6 +1,7 @@
 resource "terraform_data" "preflight" {
   input = {
     tunnels          = length(var.cloudflare_tunnels)
+    mesh_nodes       = length(var.mesh_nodes)
     virtual_networks = length(var.tunnel_virtual_networks)
     routes           = length(var.tunnel_routes)
     referenced_zones = length(local.referenced_zones)
@@ -25,6 +26,11 @@ resource "terraform_data" "preflight" {
     precondition {
       condition     = length(local.dangling_route_tunnel_keys) == 0
       error_message = "tunnel_key does not match any entry in cloudflare_tunnels: ${join("; ", local.dangling_route_tunnel_keys)}. Valid keys: ${join(", ", sort(keys(var.cloudflare_tunnels)))}."
+    }
+
+    precondition {
+      condition     = length(local.dangling_route_mesh_node_keys) == 0
+      error_message = "mesh_node_key does not match any entry in mesh_nodes: ${join("; ", local.dangling_route_mesh_node_keys)}. Valid keys: ${join(", ", sort(keys(var.mesh_nodes)))}."
     }
 
     precondition {

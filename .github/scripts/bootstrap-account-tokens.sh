@@ -524,8 +524,11 @@ JSON
 )"
 
 # 9b. terraform-tunnels-apply
+# Cloudflare Tunnel Write covers cloudflared tunnels and routes, not Mesh nodes
+# (the API's warp_connector), which need the WARP connector group as well.
 TUNNELS_ACCT_PERMS="$(build_perm_array "account" \
-  "Cloudflare Tunnel:Edit|Cloudflare Tunnel Write|Cloudflare One Connectors Write")"
+  "Cloudflare Tunnel:Edit|Cloudflare Tunnel Write|Cloudflare One Connectors Write" \
+  "Cloudflare One Connector: WARP Write|Cloudflare One Connectors Write")"
 TUNNELS_ZONE_PERMS="$(build_perm_array "zone" \
   "DNS:Edit|DNS Write" \
   "Zone:Read|Zone Read")"

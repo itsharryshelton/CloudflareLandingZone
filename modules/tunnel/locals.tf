@@ -7,6 +7,9 @@ locals {
     for key, tunnel in local.tunnels : key => tunnel if tunnel.config_src == "cloudflare"
   }
 
+  mesh_nodes     = { for node in var.mesh_nodes : lower(trimspace(node.name)) => node }
+  mesh_node_keys = keys(local.mesh_nodes)
+
   virtual_networks     = { for network in var.virtual_networks : lower(trimspace(network.name)) => network }
   virtual_network_keys = keys(local.virtual_networks)
 
@@ -87,7 +90,8 @@ locals {
   routes_normalised = [
     for route in var.routes : {
       network             = trimspace(route.network)
-      tunnel_key          = lower(trimspace(route.tunnel_name))
+      tunnel_key          = route.tunnel_name == null ? null : lower(trimspace(route.tunnel_name))
+      mesh_node_key       = route.mesh_node_name == null ? null : lower(trimspace(route.mesh_node_name))
       virtual_network_key = route.virtual_network_name == null ? null : lower(trimspace(route.virtual_network_name))
       virtual_network_id  = route.virtual_network_id
       comment             = route.comment
@@ -107,7 +111,12 @@ locals {
 
   unknown_route_tunnels = sort(distinct([
     for route in local.routes_normalised : "${route.network} -> tunnel_name = \"${route.tunnel_key}\""
-    if !contains(local.tunnel_keys, route.tunnel_key)
+    if route.tunnel_key == null ? false : !contains(local.tunnel_keys, route.tunnel_key)
+  ]))
+
+  unknown_route_mesh_nodes = sort(distinct([
+    for route in local.routes_normalised : "${route.network} -> mesh_node_name = \"${route.mesh_node_key}\""
+    if route.mesh_node_key == null ? false : !contains(local.mesh_node_keys, route.mesh_node_key)
   ]))
 
   unknown_route_virtual_networks = sort(distinct([

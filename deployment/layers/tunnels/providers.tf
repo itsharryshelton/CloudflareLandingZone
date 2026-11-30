@@ -4,6 +4,11 @@
 #   Account  Cloudflare Tunnel:Edit - tunnels, their remote configuration, private
 #                                     network routes and virtual networks
 #
+# Mesh nodes need one more, and only if mesh_nodes is set:
+#   Account  Cloudflare One Connector: WARP Write - the nodes themselves, which
+#                                                   Cloudflare Tunnel:Edit does
+#                                                   not cover
+#
 # Public hostnames need two more, and only if an ingress rule names a zone_key:
 #   Zone     Zone:Read              - so data.cloudflare_zone can resolve a key to its ID
 #   Zone     DNS:Edit               - to write the proxied CNAME that points the

@@ -11,6 +11,18 @@ output "tunnels" {
   }
 }
 
+output "mesh_nodes" {
+  description = "Mesh node ID, name, HA flag and status, keyed by normalised node name. No token, for the same reason as `tunnels`. `status` is \"inactive\" until a node runs."
+  value = {
+    for key, node in cloudflare_zero_trust_tunnel_warp_connector.this : key => {
+      id     = node.id
+      name   = node.name
+      ha     = node.ha
+      status = node.status
+    }
+  }
+}
+
 output "virtual_network_ids" {
   description = "Virtual network ID per normalised virtual network name. The ID an Access application's private destination or a WARP profile needs to scope to it."
   value       = { for key, network in cloudflare_zero_trust_tunnel_cloudflared_virtual_network.this : key => network.id }
