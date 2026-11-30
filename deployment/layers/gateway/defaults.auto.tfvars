@@ -43,6 +43,11 @@ gateway_blocked_content_categories = []
 # or matched by a DLP profile, so it is an account-level decision.
 gateway_bypass_applications = []
 
+# Application types exempted from TLS inspection by the baseline type bypass
+# rule. Empty for the same reason: a type is Cloudflare deciding what goes
+# uninspected, so selecting one is an account-level decision.
+gateway_bypass_application_types = []
+
 # Which DLP profiles the baseline DLP rule blocks on is per account: keys into
 # the account's gateway_dlp_profiles, or UUIDs of predefined and dashboard-built
 # profiles. Neither can have a platform default.

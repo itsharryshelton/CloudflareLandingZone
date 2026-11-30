@@ -29,8 +29,13 @@ output "resolved_category_count" {
 }
 
 output "resolved_application_count" {
-  description = "How many Gateway applications and app types this account's catalogue offers. Same reason as resolved_category_count: the catalogue is Cloudflare's, and it moves."
+  description = "How many Gateway applications (not application types) this account's catalogue offers. Same reason as resolved_category_count: the catalogue is Cloudflare's, and it moves."
   value       = local.application_name_count
+}
+
+output "resolved_application_type_count" {
+  description = "How many Gateway application types this account's catalogue offers. Read alongside resolved_application_count: a type count of zero means the catalogue no longer distinguishes types from applications, and every application_types name will fail to resolve."
+  value       = length(local.application_type_ids_by_name)
 }
 
 output "inspection_certificate_id" {

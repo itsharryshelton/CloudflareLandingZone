@@ -67,6 +67,17 @@ module "gateway" {
         domain_list_ids = ["00000000-0000-4000-8000-000000000001"]
       }
     },
+    {
+      # An application type rather than an application: 16 is Cloudflare's
+      # "Do Not Inspect" type, so new members are bypassed without a change here.
+      name       = "Do not inspect application types"
+      type       = "http"
+      action     = "off"
+      precedence = 50
+      match = {
+        application_type_ids = [16]
+      }
+    },
   ]
 
   # TLS decryption on, so the HTTP policy passes the uninspected-policy guard;

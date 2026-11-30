@@ -5,6 +5,7 @@ resource "terraform_data" "preflight" {
     security_categories = length(var.gateway_security_categories)
     content_categories  = length(var.gateway_blocked_content_categories)
     bypass_applications = length(var.gateway_bypass_applications)
+    bypass_app_types    = length(var.gateway_bypass_application_types)
     dlp_profiles        = length(var.gateway_dlp_profile_ids) + length(var.gateway_dlp_profile_keys)
     managed_lists       = length(var.gateway_lists)
     managed_dlp         = length(var.gateway_dlp_profiles)
@@ -27,7 +28,14 @@ resource "terraform_data" "preflight" {
     # rather than printed.
     precondition {
       condition     = length(local.unknown_application_names) == 0
-      error_message = "A Gateway application name matches nothing in this account's application catalogue: ${join("; ", local.unknown_application_names)}. Cloudflare publishes ${local.application_name_count} applications and app types for this account; the names are the ones shown by the Application selector in the Zero Trust dashboard, and the full list can be read with `terraform console` on this layer as data.cloudflare_zero_trust_gateway_app_types_list.this.result. Catalogue entries sharing a word with what you wrote (up to 40): ${join(", ", local.application_name_suggestions)}. Note the Gateway application catalogue is not the SaaS application list in Access - the same product appears in both under different names."
+      error_message = "A Gateway application name matches nothing in this account's application catalogue: ${join("; ", local.unknown_application_names)}. Cloudflare publishes ${local.application_name_count} applications for this account (application types such as \"Do Not Inspect\" go in application_types or gateway_bypass_application_types); the names are the ones shown by the Application selector in the Zero Trust dashboard, and the full list can be read with `terraform console` on this layer as data.cloudflare_zero_trust_gateway_app_types_list.this.result. Catalogue entries sharing a word with what you wrote (up to 40): ${join(", ", local.application_name_suggestions)}. Note the Gateway application catalogue is not the SaaS application list in Access - the same product appears in both under different names."
+    }
+
+    # The type catalogue is a few dozen entries, so unlike the application
+    # catalogue it is printed in full.
+    precondition {
+      condition     = length(local.unknown_application_type_names) == 0
+      error_message = "A Gateway application type name matches nothing in this account's catalogue: ${join("; ", local.unknown_application_type_names)}. Valid types: ${join(", ", local.application_type_names)}. An application (for example \"Microsoft Teams\") goes in applications or gateway_bypass_applications instead."
     }
 
     precondition {

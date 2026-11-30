@@ -25,6 +25,7 @@ variable "policies" {
       sni_domains           = optional(list(string), [])
       sni_hosts             = optional(list(string), [])
       application_ids       = optional(list(number), [])
+      application_type_ids  = optional(list(number), [])
       content_category_ids  = optional(list(number), [])
       security_category_ids = optional(list(number), [])
       destination_ip_cidrs  = optional(list(string), [])
@@ -181,6 +182,13 @@ variable "policies" {
       application_ids       - Cloudflare application IDs. One application covers every
                               hostname Cloudflare knows it uses, which is what makes a
                               Microsoft 365 bypass one rule instead of forty
+      application_type_ids  - Cloudflare application TYPE IDs, e.g. "Do Not Inspect" or
+                              "Encrypted DNS". A type covers every application
+                              Cloudflare files under it, including ones it adds
+                              later. http only: the dashboard emits
+                              `app.type.ids` for HTTP policies, and DNS and
+                              network acceptance is unverified, so the module
+                              reports it there rather than sending it
       content_category_ids  - Cloudflare content category IDs
       security_category_ids - Cloudflare security category IDs, e.g. malware and
                               phishing
@@ -411,10 +419,10 @@ variable "policies" {
   validation {
     condition = alltrue(flatten([
       for policy in var.policies : [
-        for id in concat(policy.match.application_ids, policy.match.content_category_ids, policy.match.security_category_ids) : id > 0
+        for id in concat(policy.match.application_ids, policy.match.application_type_ids, policy.match.content_category_ids, policy.match.security_category_ids) : id > 0
       ]
     ]))
-    error_message = "Each policies[*].match application_ids, content_category_ids and security_category_ids entry must be a positive Cloudflare identifier. Callers should resolve these from names rather than committing numbers to configuration."
+    error_message = "Each policies[*].match application_ids, application_type_ids, content_category_ids and security_category_ids entry must be a positive Cloudflare identifier. Callers should resolve these from names rather than committing numbers to configuration."
   }
 
   # "08:00-12:30,13:30-17:00". An unparseable value is accepted by neither

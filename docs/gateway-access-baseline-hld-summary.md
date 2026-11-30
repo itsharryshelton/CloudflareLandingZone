@@ -27,7 +27,7 @@ The account values in sections A6 and B6 are sample/placeholder data (RFC 5737 I
 
 The two layers are built differently, and the HLD should not describe them the same way.
 
-- **Gateway has a rule catalogue.** Six platform policies are defined once in `locals.gateway.tf`. Each account opts in by name through `gateway_baseline_policies`. They sit in a reserved precedence band below 100, so account rules cannot get in front of them. Platform guardrails sit on top.
+- **Gateway has a rule catalogue.** Eight platform policies are defined once in `locals.gateway.tf`. Each account opts in by name through `gateway_baseline_policies`. They sit in a reserved precedence band below 100, so account rules cannot get in front of them. Platform guardrails sit on top.
 - **Access has no rule catalogue.** The platform baseline is the organisation-level defaults (session lengths, seat expiry, service token lifetime) and the plan-time guardrails (for example, `bypass` is refused). Every identity provider, group, policy and application comes from the account tree. The account_a sample is the de facto template.
 
 # Part A: Gateway
@@ -59,6 +59,7 @@ The two layers are built differently, and the HLD should not describe them the s
 | `gateway_security_categories` | `"Command and Control & Botnet"`, `"Malware"` | Feeds both security-threat baselines. The variable default is `[]`; `defaults.auto.tfvars` sets these two |
 | `gateway_blocked_content_categories` | `[]` | Acceptable-use decision, so no platform default |
 | `gateway_bypass_applications` | `[]` | Applications exempt from TLS inspection. Account-level decision |
+| `gateway_bypass_application_types` | `[]` | Application types (for example `"Do Not Inspect"`) exempt from TLS inspection. Account-level decision, and a broad one: a type can hold well over a hundred applications |
 | `gateway_dlp_profile_keys` | `[]` | Keys into `gateway_dlp_profiles` for the baseline DLP rule |
 | `gateway_dlp_profile_ids` | `[]` | UUIDs of predefined or dashboard-built DLP profiles for the baseline DLP rule |
 | `gateway_lists` | `{}` | Zero Trust lists, per account |
@@ -84,9 +85,11 @@ All entries are enabled, apply to every user and device (no identity, posture, s
 | Key | Dashboard name | Builder | Action | Precedence | Compiled match | Requires |
 |---|---|---|---|---|---|---|
 | `block_security_threats` | Baseline - block security threats (DNS) | dns | block | 10 | `any(dns.security_category[*] in {…})` | `gateway_security_categories`. Block page on |
+| `bypass_trusted_application_types` | Baseline - do not inspect trusted application types | http | off (Do Not Inspect) | 15 | `any(app.type.ids[*] in {…})` | `gateway_bypass_application_types` |
 | `bypass_trusted_applications` | Baseline - do not inspect trusted applications | http | off (Do Not Inspect) | 20 | `any(app.ids[*] in {…})` | `gateway_bypass_applications` |
 | `block_security_threats_http` | Baseline - block security threats (HTTP) | http | block | 30 | `any(http.request.uri.security_category[*] in {…})` | `gateway_security_categories` |
 | `block_disallowed_content` | Baseline - block disallowed content categories | dns | block | 40 | `any(dns.content_category[*] in {…})` | `gateway_blocked_content_categories`. Block page on |
+| `block_disallowed_content_http` | Baseline - block disallowed content categories (HTTP) | http | block | 45 | `any(http.request.uri.content_category[*] in {…})` | `gateway_blocked_content_categories` |
 | `block_dlp_matches` | Baseline - block DLP matches | http | block | 50 | `any(dlp.profiles[*] in {…})` | `gateway_dlp_profile_keys` and/or `gateway_dlp_profile_ids` |
 | `quarantine_risky_downloads` | Baseline - quarantine risky downloads | http | quarantine | 60 | `any(http.download.file.types[*] in {…})` | `gateway_quarantine_file_types` (also sent as the quarantine file-type setting) |
 
@@ -99,10 +102,10 @@ All entries are enabled, apply to every user and device (no identity, posture, s
 **Evaluation order by builder:**
 
 - **DNS:** 10 security threats → 40 disallowed content → account DNS policies (100+)
-- **HTTP:** 20 Do Not Inspect → 30 security threats → 50 DLP → 60 quarantine → account HTTP policies (100+)
+- **HTTP:** 15 Do Not Inspect (types) → 20 Do Not Inspect (applications) → 30 security threats → 45 disallowed content → 50 DLP → 60 quarantine → account HTTP policies (100+)
 - **Network:** no baseline entries. Account network policies only (100+)
 
-**Why the security categories appear twice:** a DNS policy only sees queries sent to Gateway's resolver. A browser or malware using DNS-over-HTTPS to a third-party resolver never asks it. The HTTP policy sees the connection either way, provided TLS decryption is on.
+**Why the security and content categories appear twice:** a DNS policy only sees queries sent to Gateway's resolver. A browser or malware using DNS-over-HTTPS to a third-party resolver never asks it. The HTTP policy sees the connection either way, provided TLS decryption is on.
 
 ## A4. Plan-time guardrails (preconditions)
 

@@ -18,7 +18,7 @@ locals {
   # Selectors that name WHAT is being reached. OR'd together, because they are alternative ways of describing one destination.
   destination_selectors = [
     "domains", "hosts", "sni_domains", "sni_hosts", "applications",
-    "content_categories", "security_categories", "destination_ips",
+    "application_types", "content_categories", "security_categories", "destination_ips",
   ]
 
   # Gateway list references. Destination terms as well, one term per list,
@@ -47,6 +47,7 @@ locals {
       sni_domains         = ""
       sni_hosts           = ""
       applications        = "any(app.ids[*] in {%s})"
+      application_types   = ""
       content_categories  = "any(dns.content_category[*] in {%s})"
       security_categories = "any(dns.security_category[*] in {%s})"
       destination_ips     = "any(dns.resolved_ips[*] in {%s})"
@@ -66,6 +67,7 @@ locals {
       sni_domains         = "any(net.sni.domains[*] in {%s})"
       sni_hosts           = "net.sni.host in {%s}"
       applications        = "any(app.ids[*] in {%s})"
+      application_types   = ""
       content_categories  = "any(net.fqdn.content_category[*] in {%s})"
       security_categories = "any(net.fqdn.security_category[*] in {%s})"
       destination_ips     = "any(net.dst.ip[*] in {%s})"
@@ -85,6 +87,7 @@ locals {
       sni_domains         = ""
       sni_hosts           = ""
       applications        = "any(app.ids[*] in {%s})"
+      application_types   = "any(app.type.ids[*] in {%s})"
       content_categories  = "any(http.request.uri.content_category[*] in {%s})"
       security_categories = "any(http.request.uri.security_category[*] in {%s})"
       destination_ips     = "any(http.conn.dst_ip[*] in {%s})"
@@ -148,6 +151,7 @@ locals {
       sni_domains         = join(" ", [for value in policy.match.sni_domains : "\"${lower(trimspace(value))}\""])
       sni_hosts           = join(" ", [for value in policy.match.sni_hosts : "\"${lower(trimspace(value))}\""])
       applications        = join(" ", [for value in policy.match.application_ids : tostring(value)])
+      application_types   = join(" ", [for value in policy.match.application_type_ids : tostring(value)])
       content_categories  = join(" ", [for value in policy.match.content_category_ids : tostring(value)])
       security_categories = join(" ", [for value in policy.match.security_category_ids : tostring(value)])
       destination_ips     = join(" ", [for value in policy.match.destination_ip_cidrs : trimsuffix(trimspace(value), "/32")])
@@ -183,6 +187,7 @@ locals {
       sni_domains          = length(policy.match.sni_domains)
       sni_hosts            = length(policy.match.sni_hosts)
       applications         = length(policy.match.application_ids)
+      application_types    = length(policy.match.application_type_ids)
       content_categories   = length(policy.match.content_category_ids)
       security_categories  = length(policy.match.security_category_ids)
       destination_ips      = length(policy.match.destination_ip_cidrs)
