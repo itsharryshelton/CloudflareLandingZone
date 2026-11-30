@@ -3,7 +3,7 @@
 # Config files:
 #   accounts/<account>/account.tfvars - the account ID, shared with every layer
 #   accounts/<account>/zones.tfvars   - the zone inventory, for public hostnames
-#   accounts/<account>/tunnels.tfvars - tunnels, virtual networks and routes
+#   accounts/<account>/tunnels.tfvars - tunnels, Mesh nodes, virtual networks and routes
 
 variable "cloudflare_account_id" {
   type        = string
@@ -189,6 +189,46 @@ variable "cloudflare_tunnels" {
   }
 }
 
+variable "mesh_nodes" {
+  description = <<-EOT
+    Cloudflare Mesh nodes, keyed by a logical key. Routes refer to a node by that
+    key.
+
+    A Mesh node is a host running the Cloudflare One Client headless, or the
+    cloudflare/mesh container. Unlike a cloudflared tunnel it carries traffic
+    both ways, so hosts behind it can reach WARP devices and other sites, not
+    just be reached. It publishes no public hostnames. The API and dashboard
+    URLs still call it a WARP Connector.
+
+    The key is a handle. The `name` is identity: changing it destroys and
+    recreates the node, which issues a new ID and token and disconnects every
+    host running the old one.
+
+    - `name` - Display name in the dashboard. Unique on the account.
+    - `ha`   - (Optional) Create the node for high-availability replicas.
+               Defaults to false. Set at creation, so changing it replaces the
+               node. The failover method (local VIPs or an AWS ENI) is set on the
+               hosts or in the dashboard, not in this layer.
+  EOT
+  type = map(object({
+    name = string
+    ha   = optional(bool, false)
+  }))
+  default = {}
+
+  validation {
+    condition     = alltrue([for key in keys(var.mesh_nodes) : can(regex("^[a-z0-9_]+$", key))])
+    error_message = "mesh_nodes keys must be lowercase alphanumeric with underscores - they become Terraform resource addresses and state keys."
+  }
+
+  validation {
+    condition = length(distinct([
+      for node in var.mesh_nodes : lower(trimspace(node.name))
+    ])) == length(var.mesh_nodes)
+    error_message = "Two mesh_nodes entries share a name. The name is the node's identity in Cloudflare, so each must be uniquely named."
+  }
+}
+
 variable "tunnel_virtual_networks" {
   description = <<-EOT
     Virtual networks, keyed by a logical key. A virtual network is a separate
@@ -231,10 +271,12 @@ variable "tunnel_virtual_networks" {
 variable "tunnel_routes" {
   description = <<-EOT
     Private network routes, keyed by a logical key: which address ranges a WARP
-    client reaches through which tunnel.
+    client reaches through which tunnel or Mesh node.
 
-    - `network`             - The range behind the tunnel, in CIDR notation.
-    - `tunnel_key`          - A key from var.cloudflare_tunnels.
+    - `network`             - The range behind the tunnel or node, in CIDR
+                              notation.
+    - `tunnel_key`          - A key from var.cloudflare_tunnels, or
+    - `mesh_node_key`       - a key from var.mesh_nodes. Give exactly one.
     - `virtual_network_key` - (Optional) A key from var.tunnel_virtual_networks.
     - `virtual_network_id`  - (Optional) The same, for a virtual network managed
                               outside this layer. Give at most one of the two;
@@ -247,7 +289,8 @@ variable "tunnel_routes" {
   EOT
   type = map(object({
     network             = string
-    tunnel_key          = string
+    tunnel_key          = optional(string)
+    mesh_node_key       = optional(string)
     virtual_network_key = optional(string)
     virtual_network_id  = optional(string)
     comment             = optional(string)
@@ -257,6 +300,14 @@ variable "tunnel_routes" {
   validation {
     condition     = alltrue([for key in keys(var.tunnel_routes) : can(regex("^[a-z0-9_]+$", key))])
     error_message = "tunnel_routes keys must be lowercase alphanumeric with underscores - they become Terraform resource addresses and state keys."
+  }
+
+  validation {
+    condition = alltrue([
+      for route in var.tunnel_routes :
+      (route.tunnel_key == null ? 0 : 1) + (route.mesh_node_key == null ? 0 : 1) == 1
+    ])
+    error_message = "Each tunnel_routes entry must set exactly one of tunnel_key or mesh_node_key."
   }
 
   validation {

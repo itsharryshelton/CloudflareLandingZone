@@ -1,6 +1,7 @@
 # Cloudflare Tunnel: outbound-only connectors that publish private origins on
-# public hostnames, and the private network routes WARP clients reach through
-# them.
+# public hostnames, Cloudflare Mesh nodes that join a private network to the
+# rest of the account in both directions, and the private network routes WARP
+# clients reach through either.
 #
 # I kept apart from the zerotrust layer on purpose. Access decides who may reach an
 # application; a tunnel decides what is reachable at all. Separate state and a
@@ -18,8 +19,9 @@ module "tunnel" {
   account_id = var.cloudflare_account_id
 
   tunnels          = local.tunnels
+  mesh_nodes       = local.mesh_nodes
   virtual_networks = local.virtual_networks
 
-  # tunnel_key and virtual_network_key -> the names the module works in, resolved in locals.tf.
+  # tunnel_key, mesh_node_key and virtual_network_key -> the names the module works in, resolved in locals.tf.
   routes = local.routes
 }

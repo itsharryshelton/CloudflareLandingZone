@@ -845,7 +845,7 @@ The default profile exists on every account. `layers/devices/imports.tf` adopts 
 
 ## Cloudflare Tunnel
 
-The `tunnels` layer manages Cloudflare Tunnels: outbound-only `cloudflared` connectors that publish origins on a private network without opening an inbound port, the proxied DNS record behind each published hostname, and the private network routes and virtual networks WARP clients reach through a tunnel.
+The `tunnels` layer manages Cloudflare Tunnels: outbound-only `cloudflared` connectors that publish origins on a private network without opening an inbound port, the proxied DNS record behind each published hostname, Cloudflare Mesh nodes, and the private network routes and virtual networks WARP clients reach through a tunnel or node.
 
 It is deliberately separate from `zerotrust`. Access decides *who* may reach an application; a tunnel decides *what* is reachable at all. Separate state and separate tokens mean an Access policy change cannot delete a tunnel, and a tunnel change cannot loosen a policy.
 
@@ -862,6 +862,10 @@ cloudflare_tunnels = {
   manchester_dc = { name = "man-dc-01" }
 }
 
+mesh_nodes = {
+  leeds_branch = { name = "leeds-branch-01" }
+}
+
 tunnel_virtual_networks = {
   manchester = { name = "man-dc" }
 }
@@ -869,6 +873,7 @@ tunnel_virtual_networks = {
 tunnel_routes = {
   london_servers     = { network = "172.16.10.0/24", tunnel_key = "london_dc" }
   manchester_servers = { network = "172.16.10.0/24", tunnel_key = "manchester_dc", virtual_network_key = "manchester" }
+  leeds_lan          = { network = "10.70.0.0/16", mesh_node_key = "leeds_branch" }
 }
 ```
 
@@ -886,8 +891,15 @@ No tunnel secret is sent, so Cloudflare generates one it never returns, and the 
 
 Redundancy is more connectors on one tunnel, not more tunnels: run `cloudflared` with the same token on a second host.
 
+### Cloudflare Mesh Nodes
+A Mesh node is a host running the Cloudflare One Client headless, or the `cloudflare/mesh` container. Where a `cloudflared` tunnel only lets WARP devices reach in, a Mesh node carries traffic both ways, so hosts behind it can also reach WARP devices and other sites. It publishes no public hostnames. The API, provider and some dashboard URLs still call it a WARP Connector (`warp_connector`).
+
+Declare nodes in `mesh_nodes` and route to one with `mesh_node_key` in place of `tunnel_key`. Every route sets exactly one of the two. Mesh routes share the account's routing table with tunnel routes, so the same virtual network rules and route guardrails apply. `ha` defaults to `false`. `ha = true` creates a node for high-availability replicas. Cloudflare fixes it at creation, so changing it replaces the node. The `tunnel` module and this layer require provider 5.27 or later, the first release that reads `ha` back correctly; on older releases an HA node would be replaced on every apply. The failover method (local VIPs or an AWS ENI) is set on the hosts or in the dashboard, not in this layer.
+
+As with tunnels, no secret is sent and the token is never read. Fetch it when installing a node, from the dashboard or `GET /accounts/<account_id>/warp_connector/<tunnel_id>/token`. The `tunnels` token needs `Cloudflare One Connector: WARP Write` for Mesh nodes. `bootstrap-account-tokens.sh` grants it, but a token made before Mesh support was added must be re-created or given that permission before the first node is declared.
+
 ### Out of Scope
-- **Running `cloudflared`:** connectors are deployed on the origin network by whatever manages those hosts.
+- **Running `cloudflared` or a Mesh node:** connectors and nodes are deployed on the origin network by whatever manages those hosts.
 - **Who may use a route:** a private network route makes a range reachable by an enrolled device. Restricting it to people is a Gateway network policy or an Access application with a private destination.
 
 ### Governing defaults

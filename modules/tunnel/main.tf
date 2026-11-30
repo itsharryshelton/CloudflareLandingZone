@@ -8,6 +8,16 @@ resource "cloudflare_zero_trust_tunnel_cloudflared" "this" {
   config_src = each.value.config_src
 }
 
+# Cloudflare Mesh node. The API still names these WARP Connectors.
+# tunnel_secret is left unset for the same reason as the cloudflared tunnel.
+resource "cloudflare_zero_trust_tunnel_warp_connector" "this" {
+  for_each = local.mesh_nodes
+
+  account_id = var.account_id
+  name       = trimspace(each.value.name)
+  ha         = each.value.ha
+}
+
 # Remotely managed tunnels only
 resource "cloudflare_zero_trust_tunnel_cloudflared_config" "this" {
   for_each = local.configured_tunnels
@@ -45,7 +55,8 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_virtual_network" "this" {
 }
 
 # The private network routing table: which ranges a WARP client reaches down
-# which tunnel, within which virtual network.
+# which tunnel or Mesh node, within which virtual network. Both kinds share
+# this one table, so this resource serves both.
 resource "cloudflare_zero_trust_tunnel_cloudflared_route" "this" {
   for_each = local.routes
 
@@ -56,7 +67,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_route" "this" {
   # try() rather than a bare index, so a name that resolves to nothing reaches
   # the operator as the precondition below rather than as "Invalid index"
   # against this file.
-  tunnel_id = try(cloudflare_zero_trust_tunnel_cloudflared.this[each.value.tunnel_key].id, "unresolved")
+  tunnel_id = (
+    each.value.tunnel_key != null
+    ? try(cloudflare_zero_trust_tunnel_cloudflared.this[each.value.tunnel_key].id, "unresolved")
+    : try(cloudflare_zero_trust_tunnel_warp_connector.this[each.value.mesh_node_key].id, "unresolved")
+  )
   virtual_network_id = (
     each.value.virtual_network_key == null
     ? each.value.virtual_network_id
@@ -67,6 +82,11 @@ resource "cloudflare_zero_trust_tunnel_cloudflared_route" "this" {
     precondition {
       condition     = length(local.unknown_route_tunnels) == 0
       error_message = "These routes name a tunnel this module does not declare: ${join("; ", local.unknown_route_tunnels)}. Declared tunnels: ${join(", ", local.tunnel_keys)}."
+    }
+
+    precondition {
+      condition     = length(local.unknown_route_mesh_nodes) == 0
+      error_message = "These routes name a Mesh node this module does not declare: ${join("; ", local.unknown_route_mesh_nodes)}. Declared Mesh nodes: ${join(", ", local.mesh_node_keys)}."
     }
 
     precondition {

@@ -3,6 +3,11 @@ output "tunnels" {
   value       = module.tunnel.tunnels
 }
 
+output "mesh_nodes" {
+  description = "Mesh node ID, name, HA flag and status, keyed by normalised node name. No token: fetch it when installing a node, from the dashboard or GET /accounts/<account_id>/warp_connector/<id>/token. `status` stays \"inactive\" until a node runs."
+  value       = module.tunnel.mesh_nodes
+}
+
 output "virtual_networks" {
   description = "Virtual network ID per normalised name. The ID an Access application's private destination, or a WARP profile, needs to scope to that network."
   value       = module.tunnel.virtual_network_ids
@@ -21,4 +26,9 @@ output "public_hostnames" {
 output "tunnel_names_by_key" {
   description = "Logical key => Cloudflare tunnel name. The translation between what an account tree says and what the dashboard shows."
   value       = local.tunnel_names_by_key
+}
+
+output "mesh_node_names_by_key" {
+  description = "Logical key => Cloudflare Mesh node name."
+  value       = local.mesh_node_names_by_key
 }

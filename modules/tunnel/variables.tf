@@ -235,6 +235,44 @@ variable "tunnels" {
   }
 }
 
+variable "mesh_nodes" {
+  type = list(object({
+    name = string
+    ha   = optional(bool, false)
+  }))
+  default     = []
+  description = <<-EOT
+    Cloudflare Mesh nodes: hosts running the Cloudflare One Client headless (or
+    the cloudflare/mesh container) that carry traffic to and from a private
+    network in both directions. The API and provider still call them WARP
+    Connectors. A route reaches one through `mesh_node_name`.
+
+      - name : the node's identity here and in Cloudflare, matched lower-cased
+               and trimmed. Renaming destroys and recreates it, which issues a new
+               ID and token and disconnects every host running the old one.
+      - ha   : (optional, default false) create the node for high-availability
+               replicas. Cloudflare sets this at creation, so changing it
+               replaces the node. Failover itself (VIPs or an AWS ENI) is set on
+               the host or in the dashboard, not here.
+
+    No tunnel secret is sent, for the same reason as `tunnels`. Fetch the token
+    when installing a node: dashboard, or
+    GET /accounts/<account_id>/warp_connector/<tunnel_id>/token.
+  EOT
+
+  validation {
+    condition     = alltrue([for node in var.mesh_nodes : trimspace(node.name) != ""])
+    error_message = "Each mesh_nodes[*].name must be a non-empty display name."
+  }
+
+  validation {
+    condition = length(distinct([
+      for node in var.mesh_nodes : lower(trimspace(node.name))
+    ])) == length(var.mesh_nodes)
+    error_message = "mesh_nodes contains duplicate names. Names are compared lower-cased and trimmed, and they are how a route refers to a node - each node must be uniquely named."
+  }
+}
+
 variable "virtual_networks" {
   type = list(object({
     name               = string
@@ -279,7 +317,8 @@ variable "virtual_networks" {
 variable "routes" {
   type = list(object({
     network              = string
-    tunnel_name          = string
+    tunnel_name          = optional(string)
+    mesh_node_name       = optional(string)
     virtual_network_name = optional(string)
     virtual_network_id   = optional(string)
     comment              = optional(string)
@@ -287,10 +326,12 @@ variable "routes" {
   default     = []
   description = <<-EOT
     Private network routes: which address ranges a WARP client reaches through
-    which tunnel.
+    which tunnel or Mesh node.
 
       - network              : the range, in CIDR notation. IPv4 or IPv6.
-      - tunnel_name          : a tunnel declared in `tunnels`.
+      - tunnel_name          : a tunnel declared in `tunnels`, or
+      - mesh_node_name       : a Mesh node declared in `mesh_nodes`. Give
+                               exactly one of the two.
       - virtual_network_name : (optional) a virtual network declared in
                                `virtual_networks`.
       - virtual_network_id   : (optional) the same, for one managed elsewhere.
@@ -298,8 +339,9 @@ variable "routes" {
                                account's default virtual network.
       - comment              : (optional) free text, up to 100 characters.
 
-    A range is reached through one tunnel per virtual network. Redundancy for a
-    site is more connectors on the same tunnel, not a second route.
+    A range is reached through one tunnel or node per virtual network.
+    Redundancy for a site is more connectors on the same tunnel, or HA replicas
+    of the same node, not a second route.
   EOT
 
   validation {
@@ -318,9 +360,22 @@ variable "routes" {
     error_message = "Each IPv4 routes[*].network must be written as its network address - \"10.20.0.0/16\", not \"10.20.1.5/16\"."
   }
 
+  # A route has one tunnel_id, so it goes down a tunnel or a node, never both.
   validation {
-    condition     = alltrue([for route in var.routes : trimspace(route.tunnel_name) != ""])
-    error_message = "Each routes[*].tunnel_name must name a tunnel."
+    condition = alltrue([
+      for route in var.routes :
+      (route.tunnel_name == null ? 0 : 1) + (route.mesh_node_name == null ? 0 : 1) == 1
+    ])
+    error_message = "Each routes entry must set exactly one of tunnel_name or mesh_node_name."
+  }
+
+  validation {
+    condition = alltrue(flatten([
+      for route in var.routes : [
+        for name in [route.tunnel_name, route.mesh_node_name] : trimspace(name) != "" if name != null
+      ]
+    ]))
+    error_message = "Each routes[*].tunnel_name or mesh_node_name must be a non-empty name."
   }
 
   validation {

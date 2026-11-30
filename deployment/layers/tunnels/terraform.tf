@@ -3,8 +3,12 @@ terraform {
 
   required_providers {
     cloudflare = {
-      source  = "cloudflare/cloudflare"
-      version = "~> 5.7"
+      source = "cloudflare/cloudflare"
+      # Not the ~> 5.7 most layers carry: 5.27.0 fixed the Mesh node `ha` read,
+      # without which an HA node is replaced on every apply. The module sets the
+      # same floor; stating it here too keeps the lock file's recorded
+      # constraint honest.
+      version = "~> 5.27"
     }
   }
 

@@ -16,6 +16,7 @@ locals {
 
   # Key -> Cloudflare name
   tunnel_names_by_key          = { for key, tunnel in var.cloudflare_tunnels : key => tunnel.name }
+  mesh_node_names_by_key       = { for key, node in var.mesh_nodes : key => node.name }
   virtual_network_names_by_key = { for key, network in var.tunnel_virtual_networks : key => network.name }
 
   tunnel_config_sources = {
@@ -42,6 +43,13 @@ locals {
     }
   ]
 
+  mesh_nodes = [
+    for key, node in var.mesh_nodes : {
+      name = node.name
+      ha   = node.ha
+    }
+  ]
+
   virtual_networks = [
     for key, network in var.tunnel_virtual_networks : {
       name               = network.name
@@ -55,12 +63,16 @@ locals {
     for key, route in var.tunnel_routes : {
       network              = route.network
       comment              = route.comment
-      tunnel_name          = local.tunnel_names_by_key[route.tunnel_key]
+      tunnel_name          = route.tunnel_key == null ? null : local.tunnel_names_by_key[route.tunnel_key]
+      mesh_node_name       = route.mesh_node_key == null ? null : local.mesh_node_names_by_key[route.mesh_node_key]
       virtual_network_name = route.virtual_network_key == null ? null : local.virtual_network_names_by_key[route.virtual_network_key]
       virtual_network_id   = route.virtual_network_id
     }
-    if contains(keys(local.tunnel_names_by_key), route.tunnel_key)
-    && (route.virtual_network_key == null ? true : contains(keys(local.virtual_network_names_by_key), route.virtual_network_key))
+    if alltrue([
+      route.tunnel_key == null ? true : contains(keys(local.tunnel_names_by_key), route.tunnel_key),
+      route.mesh_node_key == null ? true : contains(keys(local.mesh_node_names_by_key), route.mesh_node_key),
+      route.virtual_network_key == null ? true : contains(keys(local.virtual_network_names_by_key), route.virtual_network_key),
+    ])
   ]
 
   # Derived assertions, consumed by preflight.tf
@@ -96,7 +108,12 @@ locals {
 
   dangling_route_tunnel_keys = sort([
     for key, route in var.tunnel_routes : "tunnel_routes.${key} -> tunnel_key = \"${route.tunnel_key}\""
-    if !contains(keys(var.cloudflare_tunnels), route.tunnel_key)
+    if route.tunnel_key == null ? false : !contains(keys(var.cloudflare_tunnels), route.tunnel_key)
+  ])
+
+  dangling_route_mesh_node_keys = sort([
+    for key, route in var.tunnel_routes : "tunnel_routes.${key} -> mesh_node_key = \"${route.mesh_node_key}\""
+    if route.mesh_node_key == null ? false : !contains(keys(var.mesh_nodes), route.mesh_node_key)
   ])
 
   dangling_virtual_network_keys = sort([

@@ -71,7 +71,7 @@ cloudflare/cloudflare provider            configured by the layer, never by the 
 | `r2_bucket` | `r2` | One R2 bucket with its CORS, lifecycle, lock, `r2.dev` and custom domain settings |
 | `redirect_rules` | `rules` | One zone's `http_request_dynamic_redirect` entry-point ruleset (Single Redirects) |
 | `transform_rules` | `rules` | One zone's `http_request_late_transform` entry-point ruleset |
-| `tunnel` | `tunnels` | Tunnels, their remote configuration, CNAMEs, virtual networks and routes |
+| `tunnel` | `tunnels` | Tunnels, Cloudflare Mesh nodes, their remote configuration, CNAMEs, virtual networks and routes |
 | `turnstile` | `turnstile` | Turnstile widgets |
 | `waf` | `waf` | One zone's custom, rate limiting and managed WAF entry points |
 | `wan` | `wan` | Magic WAN GRE and IPsec tunnels and static routes |
