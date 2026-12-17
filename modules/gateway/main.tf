@@ -1,8 +1,9 @@
 # Cloudflare Gateway - the Secure Web Gateway policy set for one account.
 #
-# Three enforcement pipelines, not one list: a DNS policy is resolved before a
-# connection exists, a network policy sees the L4 connection and the TLS SNI, and
-# an HTTP policy sees the decrypted request. Gateway walks each in ascending
+# Separate enforcement pipelines, not one list: a DNS policy is resolved before a
+# connection exists, a network policy sees the L4 connection and the TLS SNI, an
+# HTTP policy sees the decrypted request, and an egress policy picks the public
+# address proxied traffic leaves from. Gateway walks each in ascending
 # precedence and stops at the first allow or block that matches, which is why
 # precedence is an input here rather than something derived from list order.
 #
@@ -34,12 +35,12 @@ resource "cloudflare_zero_trust_gateway_policy" "this" {
   lifecycle {
     precondition {
       condition     = length(local.invalid_actions) == 0
-      error_message = "These policies use an action their policy type does not have: ${join("; ", local.invalid_actions)}. DNS policies take allow, block, override, safesearch or ytrestricted. Network policies take allow, block or l4_override. HTTP policies take allow, block, off, on, scan, noscan, isolate, noisolate, quarantine or redirect. Resolver policies take resolve. The provider's enum covers every builder at once, so the wrong one is rejected by the Cloudflare API at apply rather than at plan."
+      error_message = "These policies use an action their policy type does not have: ${join("; ", local.invalid_actions)}. DNS policies take allow, block, override, safesearch or ytrestricted. Network policies take allow, block or l4_override. HTTP policies take allow, block, off, on, scan, noscan, isolate, noisolate, quarantine or redirect. Resolver policies take resolve. Egress policies take egress. The provider's enum covers every builder at once, so the wrong one is rejected by the Cloudflare API at apply rather than at plan."
     }
 
     precondition {
       condition     = length(local.unsupported_selectors) == 0
-      error_message = "These selectors do not exist for the policy type they were used on: ${join("; ", local.unsupported_selectors)}. A DNS policy is resolved before there is a connection, so it has no port, protocol or file type. A network policy sees the TLS SNI rather than an HTTP Host header, so it takes sni_domains, sni_hosts and their list forms instead of domains and hosts. Application types (application_type_ids) are HTTP only. Only an HTTP policy is past decryption, so only an HTTP policy can match a DLP profile, a method, a file type or a URL list. Only a DNS or resolver policy has a DNS location. A resolver policy runs before the query is answered, so it has no resolved address, application or Gateway list selector."
+      error_message = "These selectors do not exist for the policy type they were used on: ${join("; ", local.unsupported_selectors)}. A DNS policy is resolved before there is a connection, so it has no port, protocol or file type. A network policy sees the TLS SNI rather than an HTTP Host header, so it takes sni_domains, sni_hosts and their list forms instead of domains and hosts. Application types (application_type_ids) are HTTP only. Only an HTTP policy is past decryption, so only an HTTP policy can match a DLP profile, a method, a file type or a URL list. Only a DNS or resolver policy has a DNS location. A resolver policy runs before the query is answered, so it has no resolved address, application or Gateway list selector. An egress policy is matched at L4 before the connection is made, so it has no SNI, URL, method, file type, DLP profile, DNS location, application type or security category."
     }
 
     precondition {
@@ -93,14 +94,27 @@ resource "cloudflare_zero_trust_gateway_policy" "this" {
         length(local.dns_only_settings) == 0 &&
         length(local.http_only_settings) == 0 &&
         length(local.network_only_settings) == 0 &&
-        length(local.resolver_only_settings) == 0
+        length(local.resolver_only_settings) == 0 &&
+        length(local.egress_only_settings) == 0
       )
-      error_message = "These settings were given to a policy type that does not honour them - DNS-only: ${join(", ", local.dns_only_settings)}; HTTP-only: ${join(", ", local.http_only_settings)}; network-only: ${join(", ", local.network_only_settings)}; resolver-only: ${join(", ", local.resolver_only_settings)}. Cloudflare drops a setting it has no use for, so the policy would be shown configured one way and enforced another."
+      error_message = "These settings were given to a policy type that does not honour them - DNS-only: ${join(", ", local.dns_only_settings)}; HTTP-only: ${join(", ", local.http_only_settings)}; network-only: ${join(", ", local.network_only_settings)}; resolver-only: ${join(", ", local.resolver_only_settings)}; egress-only: ${join(", ", local.egress_only_settings)}. Cloudflare drops a setting it has no use for, so the policy would be shown configured one way and enforced another."
     }
 
     precondition {
       condition     = length(local.resolver_unsupported_settings) == 0
       error_message = "These resolver policies carry something a resolver policy cannot use: ${join(", ", local.resolver_unsupported_settings)}. A resolver policy only routes a query to an upstream - it does not block, notify or re-authenticate, and Cloudflare offers no posture check selector for it. Match device attributes through identity_expression instead."
+    }
+
+    precondition {
+      condition     = length(local.egress_unsupported_settings) == 0
+      error_message = "These egress policies carry something an egress policy cannot use: ${join(", ", local.egress_unsupported_settings)}. An egress policy only picks the source address traffic leaves from - it does not block, notify or re-authenticate - and Cloudflare rejects a schedule or an expiration on one."
+    }
+
+    # Host selectors on an egress policy are ignored by Cloudflare while the
+    # account setting is off, so the policy would never match.
+    precondition {
+      condition     = length(local.egress_host_selectors_while_disabled) == 0
+      error_message = "These egress policies match on a hostname, application or content category while settings.host_selector.enabled is false: ${join(", ", local.egress_host_selectors_while_disabled)}. Egress policies are evaluated at L4 and only resolve those selectors with host selectors turned on, so the policy would never match. Set settings.host_selector.enabled = true, or match on destination IPs instead."
     }
   }
 }

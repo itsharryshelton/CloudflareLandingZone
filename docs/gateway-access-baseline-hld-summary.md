@@ -35,7 +35,7 @@ The two layers are built differently, and the HLD should not describe them the s
 ## A1. Design model
 
 - **One module instance per account.** Gateway is account-scoped, so no zone is involved.
-- **Three builders are managed:** `dns`, `network` and `http`. Egress and resolver policies are separate Gateway builders and are rejected by input validation.
+- **Five builders are managed:** `dns`, `network`, `http`, `resolver` and `egress`. Each is its own pipeline; an action or selector from another builder fails the plan.
 - **Policy set = selected baseline policies + account `gateway_policies`**, concatenated into one list for the module.
 - **Names, not IDs.** Categories and applications are named in config and resolved at plan time against the account's own Cloudflare catalogue (`cloudflare_zero_trust_gateway_categories_list`, and `cloudflare_zero_trust_gateway_app_types_list` with `max_items = 10000` to avoid silent truncation). A name that does not resolve fails the plan. Lists, custom DLP profiles and DNS locations created by the layer are named by key and resolved to their UUIDs. Predefined and dashboard-built DLP profiles are the exception: they are referenced by UUID because no data source resolves them by name.
 - **Compiled expressions.** Account trees never write wirefilter. The module compiles `match` selectors into:
@@ -366,7 +366,7 @@ The bare `account-a-admin.pages.dev` hostname is listed on purpose: protecting o
   - Split tunnels decide what Gateway can see: excluded traffic is never evaluated by any DNS, network or HTTP policy.
 - **Pages layer:** emits `pages_access_applications`, which is copied by hand into the zerotrust account tree. The pages token has no Zero Trust scope, so the zerotrust entry is the only protection on those sites.
 - **Tunnels layer:** manages cloudflared tunnels, routes and virtual networks, which private Access destinations and Gateway network rules can target.
-- **Not managed anywhere in the repo** (no resource exists in any module): Gateway egress and resolver policies, proxy endpoints, Cloudflare's predefined DLP profiles (referenced by UUID, not tuned), DLP datasets and sensitivity levels, Access custom pages, Access mTLS certificates, CASB. The HLD should list these as dashboard-managed, out of scope or future work.
+- **Not managed anywhere in the repo** (no resource exists in any module): proxy endpoints, Cloudflare's predefined DLP profiles (referenced by UUID, not tuned), DLP datasets and sensitivity levels, Access custom pages, Access mTLS certificates, CASB. The HLD should list these as dashboard-managed, out of scope or future work.
 
 # Known issues / open items
 

@@ -123,6 +123,29 @@ locals {
       upload_file_types   = ""
       download_file_types = ""
     })
+
+    # Egress uses the shared ip.* / host fields rather than the network
+    # builder's net.dst.ip and net.sni.*, so it is not the network table.
+    # Security categories are not documented for egress.
+    egress = tomap({
+      domains             = "any(domains[*] in {%s})"
+      hosts               = "host in {%s}"
+      sni_domains         = ""
+      sni_hosts           = ""
+      applications        = "any(app.ids[*] in {%s})"
+      application_types   = ""
+      content_categories  = "any(content_categories[*] in {%s})"
+      security_categories = ""
+      destination_ips     = "ip.dst in {%s}"
+      source_ips          = "ip.src in {%s}"
+      destination_ports   = "net.dst.port in {%s}"
+      protocols           = "net.protocol in {%s}"
+      http_methods        = ""
+      dlp_profiles        = ""
+      dns_locations       = ""
+      upload_file_types   = ""
+      download_file_types = ""
+    })
   }
 
   # The same idea for list references, with `$%s` taking one list UUID. The
@@ -168,6 +191,17 @@ locals {
       url_lists            = ""
       destination_ip_lists = ""
       source_ip_lists      = ""
+    })
+
+    # The shared-field list forms from Cloudflare's expression syntax reference.
+    egress = tomap({
+      domain_lists         = "any(domains[*] in $%s)"
+      host_lists           = "host in $%s"
+      sni_domain_lists     = ""
+      sni_host_lists       = ""
+      url_lists            = ""
+      destination_ip_lists = "ip.dst in $%s"
+      source_ip_lists      = "ip.src in $%s"
     })
   }
 
@@ -491,6 +525,14 @@ locals {
           view_id  = policy.settings.resolve_dns_internally.view_id
           fallback = policy.settings.resolve_dns_internally.fallback
         }
+
+        # Omitted, Cloudflare egresses from its default shared addresses, which
+        # is how a default-egress policy is expressed.
+        egress = policy.settings.egress == null ? null : {
+          ipv4          = trimspace(policy.settings.egress.ipv4)
+          ipv6          = lower(trimspace(policy.settings.egress.ipv6))
+          ipv4_fallback = trimspace(policy.settings.egress.ipv4_fallback)
+        }
       }
       : null
     )
@@ -516,6 +558,7 @@ locals {
       policy.settings.dns_resolvers != null,
       policy.settings.resolve_dns_through_cloudflare != null,
       policy.settings.resolve_dns_internally != null,
+      policy.settings.egress != null,
     ])
   }
 
@@ -526,6 +569,7 @@ locals {
     network  = "l4"
     http     = "http"
     resolver = "dns_resolver"
+    egress   = "egress"
   })
 
   # Derived assertions, consumed by the preconditions in main.tf
@@ -537,6 +581,7 @@ locals {
     network  = ["allow", "block", "l4_override"]
     http     = ["allow", "block", "off", "on", "scan", "noscan", "isolate", "noisolate", "quarantine", "redirect"]
     resolver = ["resolve"]
+    egress   = ["egress"]
   }
 
   invalid_actions = sort([
@@ -691,6 +736,38 @@ locals {
       policy.settings.l4_override != null ? "${key}.settings.l4_override" : "",
     ])
     if policy.type != "network"
+  ])))
+
+  egress_only_settings = sort([
+    for key, policy in local.policies : "${key}.settings.egress"
+    if policy.settings.egress != null && policy.type != "egress"
+  ])
+
+  # An egress policy picks a source address and nothing more, so block text,
+  # notifications and session checks have nothing to attach to. Cloudflare
+  # accepts schedule only on dns and resolver rules and expiration only on dns.
+  egress_unsupported_settings = sort(distinct(flatten([
+    for key, policy in local.policies : compact([
+      policy.settings.block_reason != null ? "${key}.settings.block_reason" : "",
+      policy.settings.notification != null ? "${key}.settings.notification" : "",
+      policy.settings.check_session != null ? "${key}.settings.check_session" : "",
+      policy.schedule != null ? "${key}.schedule" : "",
+      policy.expiration != null ? "${key}.expiration" : "",
+    ])
+    if policy.type == "egress"
+  ])))
+
+  # Host selectors on an egress policy are matched only while the account
+  # setting is on. Checked only where this module manages that setting as off:
+  # left unmanaged, the dashboard value is unknown here.
+  egress_host_selectors = ["domains", "hosts", "applications", "content_categories", "domain_lists", "host_lists"]
+
+  egress_host_selectors_while_disabled = sort(distinct(flatten([
+    for key, policy in local.policies : [
+      for selector in local.egress_host_selectors : "${key}.match.${contains(local.list_selectors, selector) ? "${trimsuffix(selector, "s")}_ids" : selector}"
+      if local.selector_counts[key][selector] > 0
+    ]
+    if policy.type == "egress" && try(var.settings.host_selector.enabled, null) == false
   ])))
 
   # Evaluation order per builder, for the outputs. sort() is lexicographic, so
