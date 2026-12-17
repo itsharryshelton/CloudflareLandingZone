@@ -50,6 +50,16 @@ locals {
     }
   ]
 
+  # Import targets for imports.tf, which cannot work out the module's instance
+  # key itself: an import `to` address may not call a function. The key must
+  # match how the tunnel module keys its nodes, the lower-cased, trimmed name.
+  mesh_node_imports = {
+    for key, id in var.mesh_node_import_ids : key => {
+      module_key = lower(trimspace(var.mesh_nodes[key].name))
+      import_id  = "${var.cloudflare_account_id}/${id}"
+    }
+  }
+
   virtual_networks = [
     for key, network in var.tunnel_virtual_networks : {
       name               = network.name

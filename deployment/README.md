@@ -898,6 +898,18 @@ Declare nodes in `mesh_nodes` and route to one with `mesh_node_key` in place of 
 
 As with tunnels, no secret is sent and the token is never read. Fetch it when installing a node, from the dashboard or `GET /accounts/<account_id>/warp_connector/<tunnel_id>/token`. The `tunnels` token needs `Cloudflare One Connector: WARP Write` for Mesh nodes. `bootstrap-account-tokens.sh` grants it, but a token made before Mesh support was added must be re-created or given that permission before the first node is declared.
 
+### Adopting existing Mesh nodes
+A node made in the dashboard, often so its host could be installed before the pipeline ran, is not matched by name: applied alongside it, the layer creates a second node of the same name, with a new ID and a token no host is running. Declare the node in `mesh_nodes` as usual, then map its key to the node's existing ID in `mesh_node_import_ids`, and `layers/tunnels/imports.tf` imports it (import id: `<account_id>/<node_id>`). `imports.tf` carries the API query that lists the IDs.
+
+```hcl
+# accounts/account_a/tunnels.tfvars
+mesh_node_import_ids = {
+  leeds_branch = "00000000-0000-0000-0000-000000000000"
+}
+```
+
+Read the first plan before approving it. It must show the import and no replacement: `ha` forces replacement, which issues a new ID and token, so set it to what the node already has. A dashboard-made node may have HA on. A different `name` is only a rename in place. Once the apply has adopted the node, the entry is a no-op and can be removed.
+
 ### Out of Scope
 - **Running `cloudflared` or a Mesh node:** connectors and nodes are deployed on the origin network by whatever manages those hosts.
 - **Who may use a route:** a private network route makes a range reachable by an enrolled device. Restricting it to people is a Gateway network policy or an Access application with a private destination.

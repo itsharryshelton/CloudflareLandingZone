@@ -69,6 +69,13 @@ mesh_nodes = {
   }
 }
 
+# Only for a node that already exists, such as one made in the dashboard:
+# adopts it rather than creating a second node of the same name. Remove the
+# entry once the apply has imported it. See layers/tunnels/imports.tf.
+# mesh_node_import_ids = {
+#   leeds_branch = "00000000-0000-0000-0000-000000000000"
+# }
+
 # Both data centres number their server VLAN 172.16.10.0/24. Manchester's copy
 # goes in a virtual network of its own so the two routes do not collide.
 tunnel_virtual_networks = {
