@@ -220,6 +220,9 @@ locals {
         insecure_disable_dnssec_validation = null
         ip_categories                      = null
         ignore_cname_category_matches      = null
+        dns_resolvers                      = null
+        resolve_dns_through_cloudflare     = null
+        resolve_dns_internally             = null
       }
     }
   ]
@@ -343,6 +346,9 @@ locals {
         insecure_disable_dnssec_validation = policy.settings.insecure_disable_dnssec_validation
         ip_categories                      = policy.settings.ip_categories
         ignore_cname_category_matches      = policy.settings.ignore_cname_category_matches
+        dns_resolvers                      = policy.settings.dns_resolvers
+        resolve_dns_through_cloudflare     = policy.settings.resolve_dns_through_cloudflare
+        resolve_dns_internally             = policy.settings.resolve_dns_internally
       }
     }
   ]

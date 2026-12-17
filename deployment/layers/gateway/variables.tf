@@ -27,8 +27,8 @@ variable "gateway_policies" {
     with it present. The `name` is what the dashboard and the Gateway logs show.
 
     - `name`              - Display name in the Zero Trust dashboard.
-    - `type`              - "dns", "network" or "http". Three separate enforcement
-                            pipelines, not three sections of one list:
+    - `type`              - "dns", "network", "http" or "resolver". Four separate
+                            enforcement pipelines, not four sections of one list:
                               dns     - answered before a connection exists. Cheapest
                                         to enforce, and blind to anything past the
                                         hostname. Also the one a device using
@@ -39,11 +39,16 @@ variable "gateway_policies" {
                                         the TLS SNI. No visibility into the payload.
                               http    - the decrypted L7 request. The only place a DLP
                                         profile, an upload or a URL can be matched.
+                              resolver - which upstream answers a DNS query, for
+                                        example an internal domain sent to private
+                                        DNS servers over a tunnel or mesh. Routes,
+                                        never filters: the dns policies still run.
     - `action`            - What Gateway does with a match:
-                              dns     : allow, block, override, safesearch, ytrestricted
-                              network : allow, block, l4_override
-                              http    : allow, block, off, on, scan, noscan, isolate,
-                                        noisolate, quarantine, redirect
+                              dns      : allow, block, override, safesearch, ytrestricted
+                              network  : allow, block, l4_override
+                              http     : allow, block, off, on, scan, noscan, isolate,
+                                         noisolate, quarantine, redirect
+                              resolver : resolve
                             "off" is Do Not Inspect - the connection is passed through
                             undecrypted. It is how a Microsoft 365 bypass is written.
     - `precedence`        - Evaluation order within this policy's type. Lower runs
@@ -70,8 +75,8 @@ variable "gateway_policies" {
 
     Destination terms - alternative ways of naming the same thing:
 
-      domains               - the domain and all its subdomains. dns and http
-      hosts                 - one exact hostname. dns and http
+      domains               - the domain and all its subdomains. dns, http, resolver
+      hosts                 - one exact hostname. dns, http, resolver
       sni_domains           - the same, read from the TLS SNI. network
       sni_hosts             - one exact SNI. network
       applications          - Cloudflare application NAMES, for example "Microsoft 365".
@@ -114,8 +119,8 @@ variable "gateway_policies" {
       dlp_profile_ids       - http only. DLP profile UUIDs for profiles NOT managed
                               here - Cloudflare's predefined profiles, or one
                               built in the dashboard. OR'd with dlp_profile_keys
-      dns_location_keys     - dns only. KEYS into gateway_dns_locations: the query
-                              arrived through one of these locations
+      dns_location_keys     - dns and resolver. KEYS into gateway_dns_locations:
+                              the query arrived through one of these locations
       upload_file_types     - http only. OR'd with download_file_types
       download_file_types   - http only
 
@@ -131,6 +136,11 @@ variable "gateway_policies" {
 
     `device_posture_check_ids` restricts to devices that PASSED the named WARP
     posture checks.
+
+    A resolver policy matches before the query is answered, so it takes only
+    domains, hosts, content and security categories, source_ip_cidrs,
+    dns_location_keys and identity. No applications, lists, resolved addresses
+    or posture checks; device attributes go in identity_expression.
 
     `traffic_expression`, `identity_expression` and `device_posture_expression`
     take a raw wirefilter expression for a selector this layer does not model.
@@ -169,6 +179,20 @@ variable "gateway_policies" {
                                            allow_disabling_dnssec_validation
       ip_categories                      - category filtering for IP literals. dns
       ignore_cname_category_matches      - dns
+      dns_resolvers                      - resolver. { ipv4, ipv6 }, each a list of
+                                           up to 10 { ip, port,
+                                           route_through_private_network,
+                                           vnet_id }. A private address needs
+                                           route_through_private_network = true;
+                                           vnet_id defaults to the account's
+                                           default virtual network
+      resolve_dns_through_cloudflare     - resolver. Send matches to 1.1.1.1
+      resolve_dns_internally             - resolver. { view_id, fallback } for
+                                           Cloudflare's internal DNS service
+
+    A resolve policy names exactly one of the three resolver settings. Local
+    Domain Fallback on the device runs before Gateway, so a domain listed there
+    in the devices layer never reaches a resolver policy: remove it there.
   EOT
   type = map(object({
     name              = string
@@ -273,6 +297,26 @@ variable "gateway_policies" {
       insecure_disable_dnssec_validation = optional(bool)
       ip_categories                      = optional(bool)
       ignore_cname_category_matches      = optional(bool)
+
+      dns_resolvers = optional(object({
+        ipv4 = optional(list(object({
+          ip                            = string
+          port                          = optional(number)
+          route_through_private_network = optional(bool)
+          vnet_id                       = optional(string)
+        })), [])
+        ipv6 = optional(list(object({
+          ip                            = string
+          port                          = optional(number)
+          route_through_private_network = optional(bool)
+          vnet_id                       = optional(string)
+        })), [])
+      }))
+      resolve_dns_through_cloudflare = optional(bool)
+      resolve_dns_internally = optional(object({
+        view_id  = string
+        fallback = optional(string)
+      }))
     }), {})
   }))
   default = {}
@@ -290,8 +334,8 @@ variable "gateway_policies" {
   }
 
   validation {
-    condition     = alltrue([for policy in var.gateway_policies : contains(["dns", "network", "http"], policy.type)])
-    error_message = "Each gateway_policies[*].type must be \"dns\", \"network\" or \"http\". Egress and resolver policies are separate Gateway builders with their own actions and are not managed by this layer."
+    condition     = alltrue([for policy in var.gateway_policies : contains(["dns", "network", "http", "resolver"], policy.type)])
+    error_message = "Each gateway_policies[*].type must be \"dns\", \"network\", \"http\" or \"resolver\". Egress policies are a separate Gateway builder with their own actions and are not managed by this layer."
   }
 }
 
@@ -722,10 +766,10 @@ variable "restricted_actions" {
       for action in var.restricted_actions : contains([
         "allow", "block", "off", "on", "scan", "noscan", "isolate", "noisolate",
         "quarantine", "redirect", "override", "safesearch", "ytrestricted",
-        "l4_override",
+        "l4_override", "resolve",
       ], action)
     ])
-    error_message = "Each restricted_actions entry must be a Gateway action: allow, block, off, on, scan, noscan, isolate, noisolate, quarantine, redirect, override, safesearch, ytrestricted, l4_override."
+    error_message = "Each restricted_actions entry must be a Gateway action: allow, block, off, on, scan, noscan, isolate, noisolate, quarantine, redirect, override, safesearch, ytrestricted, l4_override, resolve."
   }
 }
 

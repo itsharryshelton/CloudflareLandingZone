@@ -100,6 +100,29 @@ locals {
       upload_file_types   = "any(http.upload.file.types[*] in {%s})"
       download_file_types = "any(http.download.file.types[*] in {%s})"
     })
+
+    # Evaluated before the query is answered, so there is no resolved address,
+    # connection or payload to match. Fields are the dns builder's, which the
+    # resolver builder shares.
+    resolver = tomap({
+      domains             = "any(dns.domains[*] in {%s})"
+      hosts               = "dns.fqdn in {%s}"
+      sni_domains         = ""
+      sni_hosts           = ""
+      applications        = ""
+      application_types   = ""
+      content_categories  = "any(dns.content_category[*] in {%s})"
+      security_categories = "any(dns.security_category[*] in {%s})"
+      destination_ips     = ""
+      source_ips          = "dns.src_ip in {%s}"
+      destination_ports   = ""
+      protocols           = ""
+      http_methods        = ""
+      dlp_profiles        = ""
+      dns_locations       = "dns.location in {%s}"
+      upload_file_types   = ""
+      download_file_types = ""
+    })
   }
 
   # The same idea for list references, with `$%s` taking one list UUID. The
@@ -133,6 +156,18 @@ locals {
       url_lists            = "http.request.uri in $%s"
       destination_ip_lists = "http.conn.dst_ip in $%s"
       source_ip_lists      = "http.conn.src_ip in $%s"
+    })
+
+    # Cloudflare documents no list selectors for resolver policies, so they are
+    # reported as unsupported rather than sent and left to the API.
+    resolver = tomap({
+      domain_lists         = ""
+      host_lists           = ""
+      sni_domain_lists     = ""
+      sni_host_lists       = ""
+      url_lists            = ""
+      destination_ip_lists = ""
+      source_ip_lists      = ""
     })
   }
 
@@ -428,6 +463,34 @@ locals {
         insecure_disable_dnssec_validation = policy.settings.insecure_disable_dnssec_validation
         ip_categories                      = policy.settings.ip_categories
         ignore_cname_category_matches      = policy.settings.ignore_cname_category_matches
+
+        # An empty family is sent as null: Cloudflare stores no list for it, so
+        # [] would show as a change on every plan.
+        dns_resolvers = policy.settings.dns_resolvers == null ? null : {
+          ipv4 = length(policy.settings.dns_resolvers.ipv4) == 0 ? null : [
+            for r in policy.settings.dns_resolvers.ipv4 : {
+              ip                            = trimspace(r.ip)
+              port                          = r.port
+              route_through_private_network = r.route_through_private_network
+              vnet_id                       = r.vnet_id
+            }
+          ]
+          ipv6 = length(policy.settings.dns_resolvers.ipv6) == 0 ? null : [
+            for r in policy.settings.dns_resolvers.ipv6 : {
+              ip                            = lower(trimspace(r.ip))
+              port                          = r.port
+              route_through_private_network = r.route_through_private_network
+              vnet_id                       = r.vnet_id
+            }
+          ]
+        }
+
+        resolve_dns_through_cloudflare = policy.settings.resolve_dns_through_cloudflare
+
+        resolve_dns_internally = policy.settings.resolve_dns_internally == null ? null : {
+          view_id  = policy.settings.resolve_dns_internally.view_id
+          fallback = policy.settings.resolve_dns_internally.fallback
+        }
       }
       : null
     )
@@ -450,15 +513,19 @@ locals {
       policy.settings.insecure_disable_dnssec_validation != null,
       policy.settings.ip_categories != null,
       policy.settings.ignore_cname_category_matches != null,
+      policy.settings.dns_resolvers != null,
+      policy.settings.resolve_dns_through_cloudflare != null,
+      policy.settings.resolve_dns_internally != null,
     ])
   }
 
   # Cloudflare's filters list. One policy is one builder here; a rule that had to
   # appear in two would be two rules with two precedences and two audit trails.
   policy_filters = tomap({
-    dns     = "dns"
-    network = "l4"
-    http    = "http"
+    dns      = "dns"
+    network  = "l4"
+    http     = "http"
+    resolver = "dns_resolver"
   })
 
   # Derived assertions, consumed by the preconditions in main.tf
@@ -466,9 +533,10 @@ locals {
   # Actions Cloudflare accepts per builder. An action from the wrong builder is
   # accepted by the provider's own enum and rejected by the API at apply.
   valid_actions = {
-    dns     = ["allow", "block", "override", "safesearch", "ytrestricted"]
-    network = ["allow", "block", "l4_override"]
-    http    = ["allow", "block", "off", "on", "scan", "noscan", "isolate", "noisolate", "quarantine", "redirect"]
+    dns      = ["allow", "block", "override", "safesearch", "ytrestricted"]
+    network  = ["allow", "block", "l4_override"]
+    http     = ["allow", "block", "off", "on", "scan", "noscan", "isolate", "noisolate", "quarantine", "redirect"]
+    resolver = ["resolve"]
   }
 
   invalid_actions = sort([
@@ -505,10 +573,11 @@ locals {
 
   # A catch-all whose action opens something rather than closing it. Gateway
   # stops at the first allow it matches, so an unscoped allow is not "permissive
-  # by default" - it is every policy below it deleted.
+  # by default" - it is every policy below it deleted. An unscoped resolve hands
+  # every query in the account to one upstream, so its outage is everyone's.
   unscoped_permissive_policies = sort([
     for key, policy in local.policies : "${key} (action = \"${policy.action}\")"
-    if policy.match_all_traffic && contains(["allow", "off", "noscan", "noisolate"], policy.action)
+    if policy.match_all_traffic && contains(["allow", "off", "noscan", "noisolate", "resolve"], policy.action)
   ])
 
   # Do Not Inspect is evaluated before TLS decryption, so it can only see what is visible in the TLS handshake.
@@ -553,9 +622,21 @@ locals {
       policy.action == "quarantine" && policy.settings.quarantine_file_types == null ? "${key} needs settings.quarantine_file_types" :
       policy.action == "l4_override" && policy.settings.l4_override == null ? "${key} needs settings.l4_override" :
       policy.action == "override" && policy.settings.override_host == null && policy.settings.override_ips == null ? "${key} needs settings.override_host or settings.override_ips" :
+      policy.action == "resolve" && length(local.resolver_targets[key]) != 1 ? "${key} needs exactly one of settings.dns_resolvers, settings.resolve_dns_through_cloudflare or settings.resolve_dns_internally" :
       ""
     )
   ]))
+
+  # Where a resolve policy sends its queries. Cloudflare honours one and rejects
+  # a rule naming two, and a dns_resolvers object with both families empty
+  # names nowhere at all.
+  resolver_targets = {
+    for key, policy in local.policies : key => compact([
+      policy.settings.dns_resolvers != null && length(concat(try(policy.settings.dns_resolvers.ipv4, []), try(policy.settings.dns_resolvers.ipv6, []))) > 0 ? "dns_resolvers" : "",
+      try(policy.settings.resolve_dns_through_cloudflare, null) == true ? "resolve_dns_through_cloudflare" : "",
+      policy.settings.resolve_dns_internally != null ? "resolve_dns_internally" : "",
+    ])
+  }
 
   # Settings the builder in question does not have. Cloudflare drops them, so the
   # dashboard shows a policy configured one way and enforces it another.
@@ -580,6 +661,29 @@ locals {
       policy.settings.redirect != null ? "${key}.settings.redirect" : "",
     ])
     if policy.type != "http"
+  ])))
+
+  resolver_only_settings = sort(distinct(flatten([
+    for key, policy in local.policies : compact([
+      policy.settings.dns_resolvers != null ? "${key}.settings.dns_resolvers" : "",
+      policy.settings.resolve_dns_through_cloudflare != null ? "${key}.settings.resolve_dns_through_cloudflare" : "",
+      policy.settings.resolve_dns_internally != null ? "${key}.settings.resolve_dns_internally" : "",
+    ])
+    if policy.type != "resolver"
+  ])))
+
+  # A resolve policy neither blocks nor challenges, so a block message,
+  # notification or session check on one is configuration Cloudflare ignores.
+  # Posture checks are not a resolver selector at all.
+  resolver_unsupported_settings = sort(distinct(flatten([
+    for key, policy in local.policies : compact([
+      policy.settings.block_reason != null ? "${key}.settings.block_reason" : "",
+      policy.settings.notification != null ? "${key}.settings.notification" : "",
+      policy.settings.check_session != null ? "${key}.settings.check_session" : "",
+      length(policy.device_posture_check_ids) > 0 ? "${key}.device_posture_check_ids" : "",
+      policy.device_posture_expression != null ? "${key}.device_posture_expression" : "",
+    ])
+    if policy.type == "resolver"
   ])))
 
   network_only_settings = sort(distinct(flatten([
