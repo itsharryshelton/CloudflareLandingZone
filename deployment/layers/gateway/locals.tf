@@ -223,6 +223,7 @@ locals {
         dns_resolvers                      = null
         resolve_dns_through_cloudflare     = null
         resolve_dns_internally             = null
+        egress                             = null
       }
     }
   ]
@@ -349,6 +350,7 @@ locals {
         dns_resolvers                      = policy.settings.dns_resolvers
         resolve_dns_through_cloudflare     = policy.settings.resolve_dns_through_cloudflare
         resolve_dns_internally             = policy.settings.resolve_dns_internally
+        egress                             = policy.settings.egress
       }
     }
   ]

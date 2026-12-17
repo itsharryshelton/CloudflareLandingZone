@@ -999,7 +999,7 @@ Both are read by the plan, so the pipeline takes them from the `<account>-plan` 
 
 ## Gateway (Secure Web Gateway)
 
-The `gateway` layer manages outbound corporate egress filtering: DNS policies, network L4 policies, HTTP L7 inspection rules, resolver policies, account-level Gateway settings, automated root CA certificate lifecycle, and the Zero Trust lists, custom DLP profiles and DNS locations those policies read.
+The `gateway` layer manages outbound corporate egress filtering: DNS policies, network L4 policies, HTTP L7 inspection rules, resolver policies, egress policies, account-level Gateway settings, automated root CA certificate lifecycle, and the Zero Trust lists, custom DLP profiles and DNS locations those policies read.
 
 ### Enforcement Pipelines
 
@@ -1009,8 +1009,9 @@ The `gateway` layer manages outbound corporate egress filtering: DNS policies, n
 | `network` | L4 connection (TCP/UDP/ICMP) | Ports, IP addresses, TLS SNI | `allow`, `block`, `l4_override` |
 | `http` | Decrypted L7 HTTP/HTTPS traffic | Full URL path, query strings, headers, body | `allow`, `block`, `on`, `off`, `scan`, `noscan`, `isolate`, `noisolate`, `quarantine`, `redirect` |
 | `resolver` | DNS query, before it is answered | Hostname, categories, source, DNS location, identity | `resolve` |
+| `egress` | Proxied L4 traffic, before the connection is made | Destination and source IPs, ports, protocols, identity, posture. Hostnames only with host selectors on | `egress` |
 
-An action from another pipeline fails the plan. `override`, `l4_override`, `quarantine` and `redirect` each need their matching `settings` block. Selectors are per pipeline too: `domains` and `hosts` (and their list forms) on `dns` and `http`; `sni_domains`, `sni_hosts`, their list forms, `destination_ports` and `protocols` on `network` only; methods, file types, DLP profiles and URL lists on `http` only; DNS locations on `dns` and `resolver` only. A `resolver` policy takes no applications, lists, resolved addresses or posture checks. A policy with no selector fails unless it sets `match_all_traffic = true`, which `allow`, `off`, `noscan`, `noisolate` and `resolve` may not. `device_posture_check_ids` sits on the policy itself, not under `match`.
+An action from another pipeline fails the plan. `override`, `l4_override`, `quarantine` and `redirect` each need their matching `settings` block. Selectors are per pipeline too: `domains` and `hosts` (and their list forms) on `dns` and `http`; `sni_domains`, `sni_hosts`, their list forms, `destination_ports` and `protocols` on `network` only; methods, file types, DLP profiles and URL lists on `http` only; DNS locations on `dns` and `resolver` only. A `resolver` policy takes no applications, lists, resolved addresses or posture checks. An `egress` policy takes `destination_ip_cidrs`, `source_ip_cidrs`, `destination_ports`, `protocols` and IP lists, plus `domains`, `hosts`, `applications`, `content_categories` and domain or host lists when host selectors are on; it takes no schedule, expiration, block text or notification. A policy with no selector fails unless it sets `match_all_traffic = true`, which `allow`, `off`, `noscan`, `noisolate` and `resolve` may not. `device_posture_check_ids` sits on the policy itself, not under `match`.
 
 ### Precedence Architecture
 Gateway evaluates policies in ascending precedence order within each pipeline. Lower precedence numbers execute first.
@@ -1069,6 +1070,42 @@ gateway_policies = {
 The device applies Local Domain Fallback before Gateway sees the query. A domain covered by a fallback entry in the `devices` layer, including the baseline `local` suffix for a `.local` domain, never reaches the resolver policy. Remove it from the device profile's fallback list in the same change.
 
 Cloudflare does not update a resolver policy when the virtual network behind a route changes. Recreate the policy after moving the route.
+
+### Egress Policies
+An `egress` policy chooses the public IP that proxied traffic leaves Cloudflare from. It filters nothing. Use it with dedicated egress IPs (an Enterprise add-on), so a SaaS provider or partner can allow-list a known source address. Dedicated IPs apply only to traffic Gateway proxies, so `gateway_proxy_enabled` (and `gateway_udp_proxy_enabled` for HTTP/3) must be on in the `devices` layer. They do not apply to private network traffic over Tunnel or WAN, or to ICMP.
+
+Without `settings.egress`, the policy uses Cloudflare's default shared egress addresses. With it, the policy uses the dedicated IPv4 address and IPv6 range named, and `ipv4_fallback` is required: each dedicated IP sits in one data centre, so the fallback is a dedicated IPv4 in another one, or `"0.0.0.0"` for default egress from the nearest location. Allow-list every primary and fallback address at the provider, or a failover breaks access.
+
+Once dedicated IPs are assigned, traffic that matches no egress policy leaves from the nearest dedicated IP. Cloudflare advises a default-egress catch-all at the bottom **before** the IPs are assigned, because IP geolocation databases take weeks to learn new addresses. Move traffic onto the dedicated IPs with narrower policies above it.
+
+```hcl
+gateway_policies = {
+  egress_allowlisted_saas = {
+    name       = "Egress via Dedicated IPs to Allow-listed SaaS"
+    type       = "egress"
+    action     = "egress"
+    precedence = 1000
+    match      = { destination_ip_list_keys = ["allowlisted_saas_ranges"] }
+    settings = {
+      egress = {
+        ipv4          = "203.0.113.10"
+        ipv6          = "2001:db8:1:2::/64"
+        ipv4_fallback = "203.0.113.20"
+      }
+    }
+  }
+
+  egress_default_catch_all = {
+    name       = "Default Egress for All Other Traffic"
+    type       = "egress"
+    action     = "egress"
+    precedence = 1900
+    match      = { protocols = ["tcp", "udp", "icmp"] }
+  }
+}
+```
+
+Matching on `domains`, `hosts`, `applications` or `content_categories` needs `gateway_settings.host_selector.enabled = true`. Devices must also be in Traffic and DNS mode, and any DNS location on the account turns host selectors off. The plan fails if a policy uses one while this layer manages the setting as off. Where a DNS location exists, match on destination IPs instead.
 
 ### Lists, DLP profiles and DNS locations
 

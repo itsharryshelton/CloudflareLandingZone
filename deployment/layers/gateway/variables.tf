@@ -27,8 +27,9 @@ variable "gateway_policies" {
     with it present. The `name` is what the dashboard and the Gateway logs show.
 
     - `name`              - Display name in the Zero Trust dashboard.
-    - `type`              - "dns", "network", "http" or "resolver". Four separate
-                            enforcement pipelines, not four sections of one list:
+    - `type`              - "dns", "network", "http", "resolver" or "egress". Five
+                            separate enforcement pipelines, not five sections of
+                            one list:
                               dns     - answered before a connection exists. Cheapest
                                         to enforce, and blind to anything past the
                                         hostname. Also the one a device using
@@ -43,12 +44,17 @@ variable "gateway_policies" {
                                         example an internal domain sent to private
                                         DNS servers over a tunnel or mesh. Routes,
                                         never filters: the dns policies still run.
+                              egress  - which public IP proxied traffic leaves
+                                        Cloudflare from, for example a dedicated
+                                        egress IP a SaaS provider allow-lists.
+                                        Picks an address, never filters.
     - `action`            - What Gateway does with a match:
                               dns      : allow, block, override, safesearch, ytrestricted
                               network  : allow, block, l4_override
                               http     : allow, block, off, on, scan, noscan, isolate,
                                          noisolate, quarantine, redirect
                               resolver : resolve
+                              egress   : egress
                             "off" is Do Not Inspect - the connection is passed through
                             undecrypted. It is how a Microsoft 365 bypass is written.
     - `precedence`        - Evaluation order within this policy's type. Lower runs
@@ -75,8 +81,9 @@ variable "gateway_policies" {
 
     Destination terms - alternative ways of naming the same thing:
 
-      domains               - the domain and all its subdomains. dns, http, resolver
-      hosts                 - one exact hostname. dns, http, resolver
+      domains               - the domain and all its subdomains. dns, http,
+                              resolver, egress
+      hosts                 - one exact hostname. dns, http, resolver, egress
       sni_domains           - the same, read from the TLS SNI. network
       sni_hosts             - one exact SNI. network
       applications          - Cloudflare application NAMES, for example "Microsoft 365".
@@ -110,8 +117,8 @@ variable "gateway_policies" {
       source_ip_cidrs       - where the request came from
       source_ip_list_keys   - KEYS into gateway_lists, IP type. OR'd with
                               source_ip_cidrs
-      destination_ports     - network only
-      protocols             - network only. "tcp", "udp" or "icmp"
+      destination_ports     - network and egress
+      protocols             - network and egress. "tcp", "udp" or "icmp"
       http_methods          - http only
       dlp_profile_keys      - http only. KEYS into gateway_dlp_profiles. A match
                               means the request body contained what the profile
@@ -141,6 +148,15 @@ variable "gateway_policies" {
     domains, hosts, content and security categories, source_ip_cidrs,
     dns_location_keys and identity. No applications, lists, resolved addresses
     or posture checks; device attributes go in identity_expression.
+
+    An egress policy is matched at L4 on proxied traffic. It takes
+    destination_ip_cidrs, source_ip_cidrs, destination_ports, protocols, the IP
+    list keys, identity and posture checks. domains, hosts, applications,
+    content_categories and the domain and host list keys are host selectors:
+    they match only with gateway_settings.host_selector.enabled on, need
+    devices in Traffic and DNS mode, and are turned off by any DNS location on
+    the account. Write a catch-all as protocols = ["tcp", "udp", "icmp"], the
+    dashboard's own form. No schedule or expiration.
 
     `traffic_expression`, `identity_expression` and `device_posture_expression`
     take a raw wirefilter expression for a selector this layer does not model.
@@ -189,10 +205,23 @@ variable "gateway_policies" {
       resolve_dns_through_cloudflare     - resolver. Send matches to 1.1.1.1
       resolve_dns_internally             - resolver. { view_id, fallback } for
                                            Cloudflare's internal DNS service
+      egress                             - egress. { ipv4, ipv6, ipv4_fallback }:
+                                           the dedicated IPv4 address, the
+                                           dedicated IPv6 range (CIDR) and the
+                                           IPv4 used when the primary's data
+                                           centre is unavailable
 
     A resolve policy names exactly one of the three resolver settings. Local
     Domain Fallback on the device runs before Gateway, so a domain listed there
     in the devices layer never reaches a resolver policy: remove it there.
+
+    An egress policy without settings.egress uses Cloudflare's default shared
+    egress addresses; with it, the dedicated addresses named. ipv4_fallback is
+    required because each dedicated IP sits in one data centre: another
+    dedicated IPv4, or "0.0.0.0" for default egress from the nearest location.
+    Once dedicated IPs are assigned, traffic matching no egress policy leaves
+    from the nearest dedicated IP, so put a default-egress catch-all in place
+    BEFORE the IPs are assigned.
   EOT
   type = map(object({
     name              = string
@@ -317,6 +346,12 @@ variable "gateway_policies" {
         view_id  = string
         fallback = optional(string)
       }))
+
+      egress = optional(object({
+        ipv4          = string
+        ipv6          = string
+        ipv4_fallback = string
+      }))
     }), {})
   }))
   default = {}
@@ -334,8 +369,8 @@ variable "gateway_policies" {
   }
 
   validation {
-    condition     = alltrue([for policy in var.gateway_policies : contains(["dns", "network", "http", "resolver"], policy.type)])
-    error_message = "Each gateway_policies[*].type must be \"dns\", \"network\", \"http\" or \"resolver\". Egress policies are a separate Gateway builder with their own actions and are not managed by this layer."
+    condition     = alltrue([for policy in var.gateway_policies : contains(["dns", "network", "http", "resolver", "egress"], policy.type)])
+    error_message = "Each gateway_policies[*].type must be \"dns\", \"network\", \"http\", \"resolver\" or \"egress\"."
   }
 }
 
@@ -766,10 +801,10 @@ variable "restricted_actions" {
       for action in var.restricted_actions : contains([
         "allow", "block", "off", "on", "scan", "noscan", "isolate", "noisolate",
         "quarantine", "redirect", "override", "safesearch", "ytrestricted",
-        "l4_override", "resolve",
+        "l4_override", "resolve", "egress",
       ], action)
     ])
-    error_message = "Each restricted_actions entry must be a Gateway action: allow, block, off, on, scan, noscan, isolate, noisolate, quarantine, redirect, override, safesearch, ytrestricted, l4_override, resolve."
+    error_message = "Each restricted_actions entry must be a Gateway action: allow, block, off, on, scan, noscan, isolate, noisolate, quarantine, redirect, override, safesearch, ytrestricted, l4_override, resolve, egress."
   }
 }
 
