@@ -78,6 +78,25 @@ module "gateway" {
         application_type_ids = [16]
       }
     },
+    {
+      # An internal domain answered by private DNS servers reached through a
+      # tunnel or mesh, rather than by Gateway's public resolution.
+      name       = "Resolve internal domain privately"
+      type       = "resolver"
+      action     = "resolve"
+      precedence = 60
+      match = {
+        domains = ["corp.example"]
+      }
+      settings = {
+        dns_resolvers = {
+          ipv4 = [
+            { ip = "10.0.0.53", route_through_private_network = true },
+            { ip = "10.0.1.53", route_through_private_network = true },
+          ]
+        }
+      }
+    },
   ]
 
   # TLS decryption on, so the HTTP policy passes the uninspected-policy guard;

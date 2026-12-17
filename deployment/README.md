@@ -987,17 +987,18 @@ Both are read by the plan, so the pipeline takes them from the `<account>-plan` 
 
 ## Gateway (Secure Web Gateway)
 
-The `gateway` layer manages outbound corporate egress filtering: DNS policies, network L4 policies, HTTP L7 inspection rules, account-level Gateway settings, automated root CA certificate lifecycle, and the Zero Trust lists, custom DLP profiles and DNS locations those policies read.
+The `gateway` layer manages outbound corporate egress filtering: DNS policies, network L4 policies, HTTP L7 inspection rules, resolver policies, account-level Gateway settings, automated root CA certificate lifecycle, and the Zero Trust lists, custom DLP profiles and DNS locations those policies read.
 
-### Three Enforcement Pipelines
+### Enforcement Pipelines
 
 | Pipeline | Inspection Point | Visibility Scope | Typical Actions |
 |---|---|---|---|
 | `dns` | Resolves query prior to connection | Hostname only. Blind to payload or path | `allow`, `block`, `override`, `safesearch`, `ytrestricted` |
 | `network` | L4 connection (TCP/UDP/ICMP) | Ports, IP addresses, TLS SNI | `allow`, `block`, `l4_override` |
 | `http` | Decrypted L7 HTTP/HTTPS traffic | Full URL path, query strings, headers, body | `allow`, `block`, `on`, `off`, `scan`, `noscan`, `isolate`, `noisolate`, `quarantine`, `redirect` |
+| `resolver` | DNS query, before it is answered | Hostname, categories, source, DNS location, identity | `resolve` |
 
-An action from another pipeline fails the plan. `override`, `l4_override`, `quarantine` and `redirect` each need their matching `settings` block. Selectors are per pipeline too: `domains` and `hosts` (and their list forms) on `dns` and `http`; `sni_domains`, `sni_hosts`, their list forms, `destination_ports` and `protocols` on `network` only; methods, file types, DLP profiles and URL lists on `http` only; DNS locations on `dns` only. A policy with no selector fails unless it sets `match_all_traffic = true`, which `allow`, `off`, `noscan` and `noisolate` may not. `device_posture_check_ids` sits on the policy itself, not under `match`.
+An action from another pipeline fails the plan. `override`, `l4_override`, `quarantine` and `redirect` each need their matching `settings` block. Selectors are per pipeline too: `domains` and `hosts` (and their list forms) on `dns` and `http`; `sni_domains`, `sni_hosts`, their list forms, `destination_ports` and `protocols` on `network` only; methods, file types, DLP profiles and URL lists on `http` only; DNS locations on `dns` and `resolver` only. A `resolver` policy takes no applications, lists, resolved addresses or posture checks. A policy with no selector fails unless it sets `match_all_traffic = true`, which `allow`, `off`, `noscan`, `noisolate` and `resolve` may not. `device_posture_check_ids` sits on the policy itself, not under `match`.
 
 ### Precedence Architecture
 Gateway evaluates policies in ascending precedence order within each pipeline. Lower precedence numbers execute first.
@@ -1027,6 +1028,35 @@ gateway_policies = {
   }
 }
 ```
+
+### Resolver Policies
+A `resolver` policy chooses which upstream answers a DNS query. It filters nothing: the `dns` policies still run before and after it. Use it for names only private DNS servers can answer, such as an Active Directory domain, when those servers are reachable from Cloudflare's network through a tunnel, mesh or WAN on-ramp. Use Local Domain Fallback in the `devices` layer only when the server is reachable from the device alone.
+
+A `resolve` policy names exactly one target: `dns_resolvers` (up to 10 IPv4 and 10 IPv6 upstreams), `resolve_dns_through_cloudflare`, or `resolve_dns_internally`. A private upstream needs `route_through_private_network = true`; `vnet_id` defaults to the account's default virtual network.
+
+```hcl
+gateway_policies = {
+  resolve_internal_ad = {
+    name       = "Resolve Internal AD DNS"
+    type       = "resolver"
+    action     = "resolve"
+    precedence = 900
+    match      = { domains = ["corp.example"] }
+    settings = {
+      dns_resolvers = {
+        ipv4 = [
+          { ip = "10.0.0.53", route_through_private_network = true },
+          { ip = "10.0.1.53", route_through_private_network = true },
+        ]
+      }
+    }
+  }
+}
+```
+
+The device applies Local Domain Fallback before Gateway sees the query. A domain covered by a fallback entry in the `devices` layer, including the baseline `local` suffix for a `.local` domain, never reaches the resolver policy. Remove it from the device profile's fallback list in the same change.
+
+Cloudflare does not update a resolver policy when the virtual network behind a route changes. Recreate the policy after moving the route.
 
 ### Lists, DLP profiles and DNS locations
 
