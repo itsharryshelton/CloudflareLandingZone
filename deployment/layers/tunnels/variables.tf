@@ -229,6 +229,35 @@ variable "mesh_nodes" {
   }
 }
 
+variable "mesh_node_import_ids" {
+  description = <<-EOT
+    Mesh nodes that already exist at Cloudflare, to adopt into state rather
+    than create: a key from mesh_nodes => that node's existing ID. See
+    imports.tf.
+
+    Needed only for a node made outside this layer, such as one created in the
+    dashboard so its host could be installed before the pipeline ran. A node is
+    not matched by name, so without an entry the first apply creates a second
+    node of the same name. An entry is a no-op once the node is in state, and
+    can be removed after the apply that adopts it.
+  EOT
+  type        = map(string)
+  default     = {}
+
+  validation {
+    condition     = alltrue([for key in keys(var.mesh_node_import_ids) : contains(keys(var.mesh_nodes), key)])
+    error_message = "Every mesh_node_import_ids key must match an entry in mesh_nodes. That entry's name and ha are what the adopted node is then held to."
+  }
+
+  validation {
+    condition = alltrue([
+      for id in values(var.mesh_node_import_ids) :
+      can(regex("^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", id))
+    ])
+    error_message = "mesh_node_import_ids values must be Mesh node IDs (lower-case UUIDs), from the dashboard or GET /accounts/<account_id>/warp_connector."
+  }
+}
+
 variable "tunnel_virtual_networks" {
   description = <<-EOT
     Virtual networks, keyed by a logical key. A virtual network is a separate
