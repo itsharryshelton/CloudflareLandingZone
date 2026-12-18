@@ -1,5 +1,16 @@
 # Cloudflare Landing Zones (CFLZ)
 
+> [!IMPORTANT]
+> **This repository is archived and kept as an example of the original monorepo layout.** It is no longer updated: issues and pull requests here are not read.
+>
+> Cloudflare Landing Zones now lives in the [CloudflareLandingZone organisation](https://github.com/orgs/CloudflareLandingZone/repositories):
+>
+> | Repository | Holds |
+> |---|---|
+> | [cflz-management](https://github.com/CloudflareLandingZone/cflz-management) | Layers, example accounts, pipelines and the [wiki](https://github.com/CloudflareLandingZone/cflz-management/wiki). A template repository: start a customer's copy from it |
+> | `terraform-cloudflare-lz-<module>` | One repository per module, published on the [Terraform Registry](https://registry.terraform.io/namespaces/CloudflareLandingZone) |
+> | [terraform-cloudflare-lz-template](https://github.com/CloudflareLandingZone/terraform-cloudflare-lz-template) | The starting point and authoring guide for a new module |
+
 Enterprise-grade Infrastructure-as-Code (IaC) for managing multi-account, multi-zone Cloudflare footprints through a single set of standardised modules.
 
 New here? The [Wiki](https://github.com/itsharryshelton/CloudflareLandingZone/wiki) has the task guides for operators who change configuration. Engineers changing the Terraform itself should start with [deployment/README.md](deployment/README.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
